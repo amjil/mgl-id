@@ -43,12 +43,13 @@ defmodule MglIdWeb.Auth.VerifyEmailLive do
           </p>
         <% else %>
           <form phx-submit="confirm" class="mn-form">
-            <input type="hidden" name="token" value={@token} />
             <%= if @token == "" do %>
               <label class="mn-field">
                 <span class="mn-text">ᠪᠠᠲᠤᠯᠠᠮᠵᠢ᠎ᠶᠢᠨ ᠺᠣᠳ᠋</span>
                 <input class="mn-input mn-input-latin" type="text" name="token" required />
               </label>
+            <% else %>
+              <input type="hidden" name="token" value={@token} />
             <% end %>
             <%= if @error do %>
               <p class="mn-p mn-text text-error">{@error}</p>

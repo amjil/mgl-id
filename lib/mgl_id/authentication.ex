@@ -199,10 +199,10 @@ defmodule MglId.Authentication do
     with :ok <- Security.check_rate_limit({:change_password_user, user.id}, 5, 600_000),
          true <- Credentials.valid_password?(user.id, current_password),
          :ok <- Passwords.validate(new_password),
-         {:ok, :ok} <-
+         {:ok, hashes} <-
            Repo.transaction(fn ->
              with {:ok, _} <- Credentials.update_password(user.id, new_password),
-                  {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
+                  {:ok, _count, hashes} <- Sessions.revoke_all_user_sessions_deferred(user.id),
                   {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
                _ =
                  Audit.log("auth.change_password", %{
@@ -211,11 +211,12 @@ defmodule MglId.Authentication do
                    resource_id: user.id
                  })
 
-               :ok
+               hashes
              else
                {:error, reason} -> Repo.rollback(reason)
              end
            end) do
+      Sessions.broadcast_disconnects(hashes)
       :ok
     else
       false -> {:error, :invalid_credentials}
@@ -261,7 +262,7 @@ defmodule MglId.Authentication do
 
     with :ok <- Security.check_rate_limit({:reset_password_ip, ip}, 10, 600_000),
          :ok <- Passwords.validate(new_password),
-         {:ok, :ok} <-
+         {:ok, hashes} <-
            Repo.transaction(fn ->
              # Atomically consume the reset token inside the transaction
              case Repo.one(
@@ -285,7 +286,8 @@ defmodule MglId.Authentication do
                  user = Accounts.get_user!(reset.user_id)
 
                  with {:ok, _} <- Credentials.update_password(user.id, new_password),
-                      {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
+                      {:ok, _count, hashes} <-
+                        Sessions.revoke_all_user_sessions_deferred(user.id),
                       {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
                    _ =
                      Audit.log("auth.reset_password", %{
@@ -295,12 +297,13 @@ defmodule MglId.Authentication do
                        ip_address: meta[:ip_address]
                      })
 
-                   :ok
+                   hashes
                  else
                    {:error, reason} -> Repo.rollback(reason)
                  end
              end
            end) do
+      Sessions.broadcast_disconnects(hashes)
       :ok
     else
       {:error, :password_too_short} -> {:error, :invalid_password}

@@ -52,13 +52,13 @@ defmodule MglId.Mfa do
   end
 
   def verify(%User{} = user, code, meta \\ %{}) when is_binary(code) do
-    ip = Map.get(meta, :ip_address) || "unknown"
+    ip = Map.get(meta, :ip_address)
     now = DateTime.utc_now()
     now_unix = DateTime.to_unix(now)
     # 30-second TOTP step boundary used for atomic replay prevention
     period_start = DateTime.from_unix!(div(now_unix, 30) * 30)
 
-    with :ok <- MglId.Security.check_rate_limit({:mfa_verify_ip, ip}, 15, 60_000),
+    with :ok <- maybe_check_ip_limit(ip),
          :ok <- MglId.Security.check_rate_limit({:mfa_verify_user, user.id}, 5, 60_000),
          true <- enabled?(user),
          {:ok, secret} <- decrypt_secret(user),
@@ -81,6 +81,12 @@ defmodule MglId.Mfa do
       {:error, _} = err -> err
     end
   end
+
+  defp maybe_check_ip_limit(ip) when is_binary(ip) and ip != "" do
+    MglId.Security.check_rate_limit({:mfa_verify_ip, ip}, 15, 60_000)
+  end
+
+  defp maybe_check_ip_limit(_), do: :ok
 
   @doc """
   Disable MFA for non-privileged users after verifying current password and TOTP code.

@@ -6,9 +6,9 @@ defmodule MglIdWeb.Api.V1.AuthController do
   alias MglIdWeb.UserAuth
 
   def csrf_token(conn, _params) do
-    token = Plug.CSRFProtection.get_csrf_token()
-    # Persist CSRF state into the session so subsequent cookie API writes can validate it.
+    # Load existing CSRF state from session and register before_send persistence BEFORE reading token
     conn = Plug.CSRFProtection.call(conn, Plug.CSRFProtection.init([]))
+    token = Plug.CSRFProtection.get_csrf_token()
     json(conn, %{data: %{csrf_token: token}, meta: %{}})
   end
 

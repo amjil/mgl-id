@@ -122,12 +122,16 @@ defmodule MglId.Ops do
     )
   end
 
-  defp archive_client_public_key(%{public_key: pem, id_token_kid: kid} = client, expires_at)
-       when is_binary(pem) and is_binary(kid) and kid != "" do
-    {_kty, jwk_map} =
-      pem
-      |> JOSE.JWK.from_pem()
-      |> JOSE.JWK.to_public_map()
+  defp archive_client_public_key(%{public_key: pem} = client, expires_at)
+       when is_binary(pem) and pem != "" do
+    jwk_struct = JOSE.JWK.from_pem(pem)
+    {_kty, jwk_map} = JOSE.JWK.to_public_map(jwk_struct)
+
+    kid =
+      case Map.get(client, :id_token_kid) do
+        val when is_binary(val) and val != "" -> val
+        _ -> JOSE.JWK.thumbprint(jwk_struct)
+      end
 
     jwk =
       Map.merge(jwk_map, %{
@@ -148,7 +152,10 @@ defmodule MglId.Ops do
       conflict_target: [:kid]
     )
   rescue
-    _ -> :skip
+    e ->
+      require Logger
+      Logger.warning("Failed to archive JWKS public key for client #{client.id}: #{inspect(e)}")
+      :skip
   end
 
   defp archive_client_public_key(_, _), do: :skip

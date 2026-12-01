@@ -97,6 +97,16 @@ defmodule MglId.Sessions do
   end
 
   def revoke_all_user_sessions(user_id, except_id \\ nil) do
+    {:ok, count, hashes} = revoke_all_user_sessions_deferred(user_id, except_id)
+    broadcast_disconnects(hashes)
+    {:ok, count}
+  end
+
+  @doc """
+  Revoke sessions without broadcasting disconnects.
+  Call `broadcast_disconnects/1` after the surrounding transaction commits.
+  """
+  def revoke_all_user_sessions_deferred(user_id, except_id \\ nil) do
     now = DateTime.utc_now()
 
     query =
@@ -113,8 +123,11 @@ defmodule MglId.Sessions do
       end
 
     {count, hashes} = Repo.update_all(query, set: [revoked_at: now])
+    {:ok, count, hashes}
+  end
+
+  def broadcast_disconnects(hashes) when is_list(hashes) do
     Enum.each(hashes, &broadcast_disconnect/1)
-    {:ok, count}
   end
 
   defp broadcast_disconnect(token_hash) when is_binary(token_hash) do
