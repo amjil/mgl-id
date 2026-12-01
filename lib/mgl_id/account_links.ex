@@ -1,6 +1,6 @@
 defmodule MglId.AccountLinks do
   @moduledoc """
-  Link-mode product account association (Xamt, Nomio, …).
+  Link-mode product account association (Xamt, Nomio, ...).
 
   Ownership must be proven by the product backend before a link is written.
   Never auto-merge by username or email.
@@ -10,7 +10,7 @@ defmodule MglId.AccountLinks do
 
   alias Boruta.Ecto.Admin
   alias MglId.AccountLinks.{AccountLink, Initiation}
-  alias MglId.{Audit, Clients, Credentials, Crypto, Repo}
+  alias MglId.{Audit, Clients, Credentials, Crypto, Repo, Security}
   alias MglId.Accounts.User
 
   @initiation_ttl_seconds 600
@@ -51,18 +51,20 @@ defmodule MglId.AccountLinks do
   end
 
   @doc """
-  Start a one-time linking flow for the signed-in Amjil ID user.
-  Returns plaintext `token` once for redirect to the product.
+  Start a one-time linking flow for the signed-in Mgl ID user.
+  Returns plaintext `token` and `redirect_url` once; never persists the plaintext token.
   """
   def initiate(%User{} = user, provider, meta \\ %{}) when is_binary(provider) do
-    with :ok <- validate_provider(provider),
+    with :ok <- Security.check_rate_limit({:account_link_initiate, user.id}, 10, 60_000),
+         :ok <- validate_provider(provider),
          :ok <- ensure_not_already_linked(user.id, provider),
          cfg when is_map(cfg) <- provider_config(provider) do
       token = Crypto.generate_token()
       nonce = Crypto.generate_token(16)
       now = DateTime.utc_now()
       expires_at = DateTime.add(now, @initiation_ttl_seconds, :second)
-      redirect_url = build_redirect_url(cfg, token, provider)
+      base_url = Map.fetch!(cfg, :link_start_url)
+      redirect_url = build_redirect_url(base_url, token, provider)
 
       attrs = %{
         user_id: user.id,
@@ -71,7 +73,8 @@ defmodule MglId.AccountLinks do
         nonce: nonce,
         expires_at: expires_at,
         oauth_client_id: resolve_oauth_client_id(cfg),
-        redirect_url: redirect_url,
+        # Persist only the base target URL without the plaintext token query param
+        redirect_url: base_url,
         metadata: %{
           "ip_address" => Map.get(meta, :ip_address) || Map.get(meta, "ip_address")
         }
@@ -111,13 +114,21 @@ defmodule MglId.AccountLinks do
   Product backend confirms ownership. Requires OAuth client credentials.
   Body: initiation_token, external_user_id, optional nonce, optional status.
   """
-  def confirm(client_id, client_secret, params) when is_map(params) do
+  def confirm(client_id, client_secret, params, meta \\ %{}) when is_map(params) do
     token = params["initiation_token"] || params[:initiation_token]
     external_user_id = params["external_user_id"] || params[:external_user_id]
     nonce = params["nonce"] || params[:nonce]
     status = params["external_account_status"] || params[:external_account_status] || "active"
+    ip = Map.get(meta, :ip_address) || "unknown"
 
-    with :ok <- require_binaries(token, external_user_id),
+    with :ok <- Security.check_rate_limit({:account_link_confirm_ip, ip}, 60, 60_000),
+         :ok <-
+           Security.check_rate_limit(
+             {:account_link_confirm_client, client_id || "unknown"},
+             60,
+             60_000
+           ),
+         :ok <- require_binaries(token, external_user_id),
          {:ok, client} <- authenticate_client(client_id, client_secret),
          {:ok, provider} <- provider_for_client(client),
          {:ok, initiation} <- fetch_usable_initiation(token),
@@ -131,6 +142,7 @@ defmodule MglId.AccountLinks do
           actor_id: initiation.user_id,
           resource_type: "account_link",
           resource_id: link.id,
+          ip_address: Map.get(meta, :ip_address),
           metadata: %{
             provider: provider,
             oauth_client_id: client.id
@@ -144,6 +156,7 @@ defmodule MglId.AccountLinks do
       {:error, reason} = err ->
         _ =
           Audit.log("account.link.failure", %{
+            ip_address: Map.get(meta, :ip_address),
             metadata: %{
               reason: inspect(reason),
               client_id: client_id
@@ -157,7 +170,8 @@ defmodule MglId.AccountLinks do
   end
 
   def unlink(%User{} = user, link_id, password) when is_binary(password) do
-    with {:auth, true} <- {:auth, Credentials.valid_password?(user.id, password)},
+    with :ok <- Security.check_rate_limit({:account_link_unlink, user.id}, 5, 60_000),
+         {:auth, true} <- {:auth, Credentials.valid_password?(user.id, password)},
          %AccountLink{} = link <- Repo.get_by(AccountLink, id: link_id, user_id: user.id),
          {:active, true} <- {:active, AccountLink.active?(link)} do
       now = DateTime.utc_now()
@@ -178,6 +192,7 @@ defmodule MglId.AccountLinks do
           other
       end
     else
+      {:error, :rate_limited} -> {:error, :rate_limited}
       {:auth, false} -> {:error, :invalid_credentials}
       nil -> {:error, :not_found}
       {:active, false} -> {:error, :not_found}
@@ -264,8 +279,7 @@ defmodule MglId.AccountLinks do
     end
   end
 
-  defp build_redirect_url(cfg, token, provider) do
-    base = Map.fetch!(cfg, :link_start_url)
+  defp build_redirect_url(base, token, provider) do
     uri = URI.parse(base)
 
     query =
@@ -325,9 +339,8 @@ defmodule MglId.AccountLinks do
   end
 
   defp provider_from_name(name) when is_binary(name) do
-    Enum.find(@known_providers, fn p ->
-      String.downcase(name) == p or String.downcase(name) == String.capitalize(p)
-    end)
+    downcased = String.downcase(name)
+    Enum.find(@known_providers, &(&1 == downcased))
   end
 
   defp provider_from_name(_), do: nil
@@ -337,15 +350,9 @@ defmodule MglId.AccountLinks do
 
     case Repo.get_by(Initiation, token_hash: hash) do
       %Initiation{} = initiation ->
-        if Initiation.usable?(initiation) do
-          {:ok, initiation}
-        else
-          if initiation.consumed_at do
-            {:error, :account_link_expired}
-          else
-            {:error, :account_link_expired}
-          end
-        end
+        if Initiation.usable?(initiation),
+          do: {:ok, initiation},
+          else: {:error, :account_link_expired}
 
       nil ->
         {:error, :account_link_expired}
@@ -373,11 +380,21 @@ defmodule MglId.AccountLinks do
   defp external_account_allowed(_), do: {:error, :account_disabled}
 
   defp create_link_in_transaction(initiation, external_user_id, client) do
+    now = DateTime.utc_now()
+
     Repo.transaction(fn ->
-      initiation =
-        initiation
-        |> Initiation.changeset(%{consumed_at: DateTime.utc_now()})
-        |> Repo.update!()
+      # Consume the initiation atomically to prevent concurrent double-spend (TOCTOU)
+      {updated, _} =
+        from(i in Initiation,
+          where: i.id == ^initiation.id,
+          where: is_nil(i.consumed_at),
+          where: i.expires_at > ^now
+        )
+        |> Repo.update_all(set: [consumed_at: now])
+
+      if updated != 1 do
+        Repo.rollback(:account_link_expired)
+      end
 
       case get_by_external(initiation.provider, external_user_id) do
         %AccountLink{user_id: uid} = existing when uid == initiation.user_id ->
@@ -397,33 +414,17 @@ defmodule MglId.AccountLinks do
                 user_id: initiation.user_id,
                 provider: initiation.provider,
                 external_user_id: external_user_id,
-                linked_at: DateTime.utc_now(),
+                linked_at: now,
                 oauth_client_id: client.id,
                 metadata: %{"initiation_id" => initiation.id}
               })
               |> Repo.insert()
               |> case do
                 {:ok, link} -> link
-                {:error, changeset} -> Repo.rollback(changeset_to_reason(changeset))
+                {:error, _changeset} -> Repo.rollback(:account_link_conflict)
               end
           end
       end
     end)
-    |> case do
-      {:ok, link} -> {:ok, link}
-      {:error, reason} -> {:error, reason}
-    end
   end
-
-  defp changeset_to_reason(%Ecto.Changeset{} = changeset) do
-    if Keyword.has_key?(changeset.errors, :provider) or
-         Keyword.has_key?(changeset.errors, :external_user_id) or
-         Keyword.has_key?(changeset.errors, :user_id) do
-      :account_link_conflict
-    else
-      :account_link_conflict
-    end
-  end
-
-  defp changeset_to_reason(other), do: other
 end

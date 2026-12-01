@@ -46,6 +46,6 @@ defmodule MglIdWeb.Api.V1.AuthControllerTest do
                "code" => "INVALID_CREDENTIALS",
                "message" => _
              }
-           } = json_response(conn, 422)
+           } = json_response(conn, 401)
   end
 end

@@ -43,7 +43,7 @@ defmodule MglIdWeb.Api.V1.AccountLinkController do
   def confirm(conn, params) do
     {client_id, client_secret} = client_credentials(conn, params)
 
-    case AccountLinks.confirm(client_id, client_secret, params) do
+    case AccountLinks.confirm(client_id, client_secret, params, request_meta(conn)) do
       {:ok, link} ->
         json(conn, %{
           data: %{

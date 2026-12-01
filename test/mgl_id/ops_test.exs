@@ -20,6 +20,8 @@ defmodule MglId.OpsTest do
       Ops.go_live_checklist(%{
         "DATABASE_URL" => "ecto://local/db",
         "SECRET_KEY_BASE" => String.duplicate("x", 64),
+        "TOKEN_ENCRYPTION_KEY" => String.duplicate("e", 32),
+        "CONTACT_HMAC_KEY" => String.duplicate("h", 32),
         "PHX_HOST" => "id.amjil.net",
         "OIDC_ISSUER" => "https://id.amjil.net"
       })

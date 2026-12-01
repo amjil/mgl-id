@@ -27,6 +27,7 @@ defmodule MglId.Accounts.User do
     field :last_login_at, :utc_datetime_usec
     field :totp_secret_encrypted, :string
     field :totp_enabled_at, :utc_datetime_usec
+    field :totp_last_used_at, :utc_datetime_usec
 
     has_one :credential, MglId.Credentials.Credential
     has_many :contacts, MglId.Contacts.VerifiedContact

@@ -72,10 +72,21 @@ defmodule MglId.Sessions do
     )
   end
 
+  def live_socket_id(%Session{session_token_hash: hash}), do: "users_sessions:#{hash}"
+
+  def live_socket_id_for_token(token) when is_binary(token) do
+    "users_sessions:#{Crypto.hash_token(token)}"
+  end
+
   def revoke_session(%Session{} = session) do
-    session
-    |> Session.changeset(%{revoked_at: DateTime.utc_now()})
-    |> Repo.update()
+    case session |> Session.changeset(%{revoked_at: DateTime.utc_now()}) |> Repo.update() do
+      {:ok, revoked} ->
+        broadcast_disconnect(revoked.session_token_hash)
+        {:ok, revoked}
+
+      error ->
+        error
+    end
   end
 
   def revoke_session(user_id, session_id) do
@@ -91,7 +102,8 @@ defmodule MglId.Sessions do
     query =
       from s in Session,
         where: s.user_id == ^user_id,
-        where: is_nil(s.revoked_at)
+        where: is_nil(s.revoked_at),
+        select: s.session_token_hash
 
     query =
       if except_id do
@@ -100,8 +112,13 @@ defmodule MglId.Sessions do
         query
       end
 
-    {count, _} = Repo.update_all(query, set: [revoked_at: now])
+    {count, hashes} = Repo.update_all(query, set: [revoked_at: now])
+    Enum.each(hashes, &broadcast_disconnect/1)
     {:ok, count}
+  end
+
+  defp broadcast_disconnect(token_hash) when is_binary(token_hash) do
+    MglIdWeb.Endpoint.broadcast("users_sessions:#{token_hash}", "disconnect", %{})
   end
 
   # Throttled: avoid an UPDATE on every request / LiveView mount.

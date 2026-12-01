@@ -6,41 +6,19 @@ defmodule MglId.Security do
   import Ecto.Query
 
   alias MglId.Repo
-  alias MglId.Security.{LoginAttempt, SecurityEvent}
+  alias MglId.Security.{LoginAttempt, RateLimiter, SecurityEvent}
 
-  @table :mgl_id_rate_limits
-
-  def ensure_ets! do
-    case :ets.whereis(@table) do
-      :undefined ->
-        :ets.new(@table, [:named_table, :public, :set, read_concurrency: true])
-
-      _ ->
-        @table
-    end
-  end
+  def ensure_ets!, do: RateLimiter.ensure_table!()
 
   @doc "Clear rate-limit buckets (tests)."
-  def reset_rate_limits! do
-    ensure_ets!()
-    :ets.delete_all_objects(@table)
-    :ok
-  end
+  def reset_rate_limits!, do: RateLimiter.reset!()
 
   @doc """
-  Simple sliding-window rate limit. Returns `:ok` or `{:error, :rate_limited}`.
+  Fixed-window rate limit backed by supervised ETS table.
+  Returns `:ok` or `{:error, :rate_limited}`.
   """
   def check_rate_limit(bucket, limit, window_ms \\ 60_000) do
-    ensure_ets!()
-    now = System.system_time(:millisecond)
-    key = {bucket, div(now, window_ms)}
-
-    count =
-      case :ets.update_counter(@table, key, {2, 1}, {key, 0}) do
-        n when is_integer(n) -> n
-      end
-
-    if count > limit, do: {:error, :rate_limited}, else: :ok
+    RateLimiter.check(bucket, limit, window_ms)
   end
 
   def record_login_attempt(attrs) do

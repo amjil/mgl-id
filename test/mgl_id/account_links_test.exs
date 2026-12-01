@@ -16,6 +16,8 @@ defmodule MglId.AccountLinksTest do
     assert init.token
     assert init.redirect_url =~ "token="
     assert init.redirect_url =~ "provider=xamt"
+    # Persisted initiation must not store the plaintext token in redirect_url
+    refute init.initiation.redirect_url =~ "token="
 
     {:ok, link} =
       AccountLinks.confirm(xamt.id, xamt.secret, %{
@@ -28,6 +30,22 @@ defmodule MglId.AccountLinksTest do
     assert link.external_user_id == "xamt-user-1"
     assert link.user_id == user.id
     assert AccountLinks.get_by_external("xamt", "xamt-user-1").id == link.id
+  end
+
+  test "concurrent confirm of same initiation only succeeds once", %{user: user, xamt: xamt} do
+    {:ok, init} = AccountLinks.initiate(user, "xamt")
+    params = %{"initiation_token" => init.token, "external_user_id" => "concurrent-1"}
+
+    tasks =
+      for _ <- 1..2 do
+        Task.async(fn ->
+          AccountLinks.confirm(xamt.id, xamt.secret, params)
+        end)
+      end
+
+    results = Enum.map(tasks, &Task.await/1)
+    assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+    assert Enum.count(results, &match?({:error, :account_link_expired}, &1)) == 1
   end
 
   test "rejects linking external id already owned by another user", %{

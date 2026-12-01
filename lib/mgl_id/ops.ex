@@ -9,13 +9,14 @@ defmodule MglId.Ops do
   @required_prod_env ~w(
     DATABASE_URL
     SECRET_KEY_BASE
+    TOKEN_ENCRYPTION_KEY
+    CONTACT_HMAC_KEY
     PHX_HOST
     OIDC_ISSUER
   )
 
   @recommended_prod_env ~w(
-    TOKEN_ENCRYPTION_KEY
-    CONTACT_HMAC_KEY
+    TRUSTED_PROXIES
     SMTP_HOST
     SMTP_USERNAME
     SMTP_PASSWORD

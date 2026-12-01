@@ -20,6 +20,15 @@ if System.get_env("PHX_SERVER") do
   config :mgl_id, MglIdWeb.Endpoint, server: true
 end
 
+if proxies = System.get_env("TRUSTED_PROXIES") do
+  parsed =
+    proxies
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
+
+  config :mgl_id, :trusted_proxies, parsed
+end
+
 default_port = if config_env() == :dev, do: "4004", else: "4000"
 config :mgl_id, MglIdWeb.Endpoint, http: [port: String.to_integer(System.get_env("PORT", default_port))]
 
@@ -131,13 +140,28 @@ if config_env() == :prod do
 
   config :mgl_id, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
-  if key = System.get_env("TOKEN_ENCRYPTION_KEY") do
-    config :mgl_id, :token_encryption_key, key
+  token_encryption_key =
+    System.get_env("TOKEN_ENCRYPTION_KEY") ||
+      raise """
+      environment variable TOKEN_ENCRYPTION_KEY is missing.
+      Generate a dedicated key with: mix phx.gen.secret 32
+      """
+
+  contact_hmac_key =
+    System.get_env("CONTACT_HMAC_KEY") ||
+      raise """
+      environment variable CONTACT_HMAC_KEY is missing.
+      Generate a dedicated key with: mix phx.gen.secret 32
+      """
+
+  if byte_size(token_encryption_key) < 32 or byte_size(contact_hmac_key) < 32 do
+    raise "TOKEN_ENCRYPTION_KEY and CONTACT_HMAC_KEY must each be at least 32 bytes"
   end
 
-  if key = System.get_env("CONTACT_HMAC_KEY") do
-    config :mgl_id, :contact_hmac_key, key
-  end
+  config :mgl_id,
+    token_encryption_key: token_encryption_key,
+    contact_hmac_key: contact_hmac_key,
+    require_dedicated_crypto_keys: true
 
   config :mgl_id, MglIdWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],

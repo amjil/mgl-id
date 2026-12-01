@@ -91,7 +91,7 @@ defmodule MglIdWeb.Api.V1.AuthController do
   end
 
   def reset_password(conn, params) do
-    case Authentication.reset_password(params["token"], params["password"]) do
+    case Authentication.reset_password(params["token"], params["password"], request_meta(conn)) do
       :ok -> json(conn, %{data: %{}, meta: %{}})
       {:error, reason} -> error_response(conn, reason)
     end
@@ -109,6 +109,7 @@ defmodule MglIdWeb.Api.V1.AuthController do
       case reason do
         :rate_limited -> :too_many_requests
         :unauthorized -> :unauthorized
+        :invalid_credentials -> :unauthorized
         :forbidden -> :forbidden
         :username_already_exists -> :conflict
         :email_taken -> :conflict

@@ -8,8 +8,16 @@ defmodule MglIdWeb.Admin.MigrationLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    stats = AccountLinks.migration_stats()
-    {:ok, assign(socket, page_title: "ᠰᠢᠯᠵᠢᠭᠦᠯᠭᠡ", stats: stats)}
+    user = socket.assigns.current_user
+
+    unless MglId.Policies.allow?(user, "users.read") or
+             MglId.Policies.allow?(user, "security.audit") or
+             user.is_admin do
+      {:ok, push_navigate(socket, to: ~p"/account")}
+    else
+      stats = AccountLinks.migration_stats()
+      {:ok, assign(socket, page_title: "ᠰᠢᠯᠵᠢᠭᠦᠯᠭᠡ", stats: stats)}
+    end
   end
 
   @impl true

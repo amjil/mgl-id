@@ -3,6 +3,8 @@ defmodule MglId.Mfa do
   TOTP MFA for administrators and security-sensitive accounts.
   """
 
+  import Ecto.Query
+
   alias MglId.Accounts.User
   alias MglId.{Audit, Credentials, Crypto, Repo}
 
@@ -27,11 +29,13 @@ defmodule MglId.Mfa do
   end
 
   def confirm_setup(%User{} = user, code) when is_binary(code) do
+    now = DateTime.utc_now()
+
     with {:ok, secret} <- decrypt_secret(user),
-         true <- NimbleTOTP.valid?(secret, String.trim(code)),
+         true <- NimbleTOTP.valid?(secret, String.trim(code), time: DateTime.to_unix(now)),
          {:ok, updated} <-
            user
-           |> Ecto.Changeset.change(%{totp_enabled_at: DateTime.utc_now()})
+           |> Ecto.Changeset.change(%{totp_enabled_at: now, totp_last_used_at: now})
            |> Repo.update() do
       _ =
         Audit.log("auth.mfa.enable", %{
@@ -47,14 +51,34 @@ defmodule MglId.Mfa do
     end
   end
 
-  def verify(%User{} = user, code) when is_binary(code) do
-    with true <- enabled?(user),
+  def verify(%User{} = user, code, meta \\ %{}) when is_binary(code) do
+    ip = Map.get(meta, :ip_address) || "unknown"
+    now = DateTime.utc_now()
+    now_unix = DateTime.to_unix(now)
+    # 30-second TOTP step boundary used for atomic replay prevention
+    period_start = DateTime.from_unix!(div(now_unix, 30) * 30)
+
+    with :ok <- MglId.Security.check_rate_limit({:mfa_verify_ip, ip}, 15, 60_000),
+         :ok <- MglId.Security.check_rate_limit({:mfa_verify_user, user.id}, 5, 60_000),
+         true <- enabled?(user),
          {:ok, secret} <- decrypt_secret(user),
-         true <- NimbleTOTP.valid?(secret, String.trim(code)) do
-      :ok
+         true <-
+           NimbleTOTP.valid?(secret, String.trim(code),
+             time: now_unix,
+             since: user.totp_last_used_at
+           ) do
+      # Atomically claim this 30s TOTP window so concurrent replays of the same code fail
+      {updated, _} =
+        from(u in User,
+          where: u.id == ^user.id,
+          where: is_nil(u.totp_last_used_at) or u.totp_last_used_at < ^period_start
+        )
+        |> Repo.update_all(set: [totp_last_used_at: now])
+
+      if updated == 1, do: :ok, else: {:error, :invalid_code}
     else
       false -> {:error, :invalid_code}
-      other -> other
+      {:error, _} = err -> err
     end
   end
 
@@ -114,7 +138,11 @@ defmodule MglId.Mfa do
 
   defp clear_totp(%User{} = user) do
     user
-    |> Ecto.Changeset.change(%{totp_secret_encrypted: nil, totp_enabled_at: nil})
+    |> Ecto.Changeset.change(%{
+      totp_secret_encrypted: nil,
+      totp_enabled_at: nil,
+      totp_last_used_at: nil
+    })
     |> Repo.update()
   end
 

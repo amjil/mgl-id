@@ -51,36 +51,51 @@ defmodule MglId.Authentication do
         end
 
       Repo.transaction(fn ->
-        {:ok, user} =
-          Accounts.create_user(%{
-            username: username,
-            username_normalized: normalized,
-            display_name:
-              present_or(Map.get(attrs, "display_name") || Map.get(attrs, :display_name), username),
-            status: status,
-            review_status: review_status,
-            registration_source: Map.get(meta, :source, "web"),
-            locale: Map.get(attrs, "locale") || Map.get(attrs, :locale)
-          })
+        user =
+          case Accounts.create_user(%{
+                 username: username,
+                 username_normalized: normalized,
+                 display_name:
+                   present_or(
+                     Map.get(attrs, "display_name") || Map.get(attrs, :display_name),
+                     username
+                   ),
+                 status: status,
+                 review_status: review_status,
+                 registration_source: Map.get(meta, :source, "web"),
+                 locale: Map.get(attrs, "locale") || Map.get(attrs, :locale)
+               }) do
+            {:ok, user} -> user
+            {:error, changeset} -> Repo.rollback(register_user_error(changeset))
+          end
 
-        {:ok, _} = Credentials.create_password(user.id, password)
+        case Credentials.create_password(user.id, password) do
+          {:ok, _} -> :ok
+          {:error, _} -> Repo.rollback(:invalid_password)
+        end
 
         if email do
-          {:ok, _} = Contacts.add_email(user.id, email, verified_at: nil)
-          _ = request_email_verification(user, email)
+          case Contacts.add_email(user.id, email, verified_at: nil) do
+            {:ok, _} -> _ = request_email_verification(user, email)
+            {:error, _} -> Repo.rollback(:email_taken)
+          end
         end
 
         if risk.require_review do
-          {:ok, _} = Registrations.create_pending_review(user.id, risk.signals)
+          case Registrations.create_pending_review(user.id, risk.signals) do
+            {:ok, _} -> :ok
+            {:error, reason} -> Repo.rollback(reason)
+          end
         end
 
-        Audit.log("auth.register.success", %{
-          actor_id: user.id,
-          resource_type: "user",
-          resource_id: user.id,
-          ip_address: meta[:ip_address],
-          metadata: %{review_status: review_status, signals: risk.signals}
-        })
+        _ =
+          Audit.log("auth.register.success", %{
+            actor_id: user.id,
+            resource_type: "user",
+            resource_id: user.id,
+            ip_address: meta[:ip_address],
+            metadata: %{review_status: review_status, signals: risk.signals}
+          })
 
         _ = MglId.Metrics.emit("auth.register.success", %{review_status: review_status})
 
@@ -94,6 +109,14 @@ defmodule MglId.Authentication do
       {:error, :password_compromised} -> {:error, :invalid_password}
       {:error, :email_required} -> {:error, :email_required}
       {:error, :email_taken} -> {:error, :email_taken}
+    end
+  end
+
+  defp register_user_error(%Ecto.Changeset{errors: errors}) do
+    if Keyword.has_key?(errors, :username_normalized) do
+      :username_already_exists
+    else
+      :invalid_params
     end
   end
 
@@ -173,17 +196,26 @@ defmodule MglId.Authentication do
   end
 
   def change_password(%User{} = user, current_password, new_password) do
-    with true <- Credentials.valid_password?(user.id, current_password),
+    with :ok <- Security.check_rate_limit({:change_password_user, user.id}, 5, 600_000),
+         true <- Credentials.valid_password?(user.id, current_password),
          :ok <- Passwords.validate(new_password),
-         {:ok, _} <- Credentials.update_password(user.id, new_password),
-         {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
-         {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
-      Audit.log("auth.change_password", %{
-        actor_id: user.id,
-        resource_type: "user",
-        resource_id: user.id
-      })
+         {:ok, :ok} <-
+           Repo.transaction(fn ->
+             with {:ok, _} <- Credentials.update_password(user.id, new_password),
+                  {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
+                  {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
+               _ =
+                 Audit.log("auth.change_password", %{
+                   actor_id: user.id,
+                   resource_type: "user",
+                   resource_id: user.id
+                 })
 
+               :ok
+             else
+               {:error, reason} -> Repo.rollback(reason)
+             end
+           end) do
       :ok
     else
       false -> {:error, :invalid_credentials}
@@ -194,56 +226,83 @@ defmodule MglId.Authentication do
   end
 
   def forgot_password(username_or_email, meta \\ %{}) do
-    # Always return :ok to avoid enumeration
-    _ = Security.check_rate_limit({:forgot_ip, meta[:ip_address] || "unknown"}, 10)
+    ip = meta[:ip_address] || "unknown"
+    normalized = if is_binary(username_or_email), do: Username.normalize(username_or_email), else: ""
 
-    user =
-      cond do
-        is_binary(username_or_email) and String.contains?(username_or_email, "@") ->
-          # lookup by email hash via contacts — skip enumeration; try username path only for now
-          nil
+    # Always return :ok to prevent account enumeration while enforcing rate limits
+    with :ok <- Security.check_rate_limit({:forgot_ip, ip}, 10, 600_000),
+         :ok <- Security.check_rate_limit({:forgot_user, normalized}, 3, 900_000) do
+      user =
+        cond do
+          is_binary(username_or_email) and String.contains?(username_or_email, "@") ->
+            nil
 
-        is_binary(username_or_email) ->
-          Accounts.get_user_by_username(username_or_email)
+          is_binary(username_or_email) ->
+            Accounts.get_user_by_username(username_or_email)
 
-        true ->
-          nil
+          true ->
+            nil
+        end
+
+      if user do
+        _ = create_password_reset(user)
       end
-
-    if user do
-      _ = create_password_reset(user)
-    end
-
-    :ok
-  end
-
-  def reset_password(token, new_password) when is_binary(token) do
-    hash = Crypto.hash_token(token)
-    now = DateTime.utc_now()
-
-    with %PasswordResetToken{} = reset <-
-           Repo.one(
-             from t in PasswordResetToken,
-               where: t.token_hash == ^hash,
-               where: is_nil(t.used_at),
-               where: t.expires_at > ^now
-           ),
-         :ok <- Passwords.validate(new_password),
-         user <- Accounts.get_user!(reset.user_id),
-         {:ok, _} <- Credentials.update_password(user.id, new_password),
-         {:ok, _} <-
-           reset |> PasswordResetToken.changeset(%{used_at: now}) |> Repo.update(),
-         {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
-         {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
-      Audit.log("auth.reset_password", %{
-        actor_id: user.id,
-        resource_type: "user",
-        resource_id: user.id
-      })
 
       :ok
     else
-      nil -> {:error, :token_expired}
+      {:error, :rate_limited} -> :ok
+    end
+  end
+
+  def reset_password(token, new_password, meta \\ %{}) when is_binary(token) do
+    ip = meta[:ip_address] || "unknown"
+    hash = Crypto.hash_token(token)
+    now = DateTime.utc_now()
+
+    with :ok <- Security.check_rate_limit({:reset_password_ip, ip}, 10, 600_000),
+         :ok <- Passwords.validate(new_password),
+         {:ok, :ok} <-
+           Repo.transaction(fn ->
+             # Atomically consume the reset token inside the transaction
+             case Repo.one(
+                    from t in PasswordResetToken,
+                      where: t.token_hash == ^hash,
+                      where: is_nil(t.used_at),
+                      where: t.expires_at > ^now
+                  ) do
+               nil ->
+                 Repo.rollback(:token_expired)
+
+               %PasswordResetToken{} = reset ->
+                 {updated, _} =
+                   from(t in PasswordResetToken,
+                     where: t.id == ^reset.id and is_nil(t.used_at) and t.expires_at > ^now
+                   )
+                   |> Repo.update_all(set: [used_at: now])
+
+                 if updated != 1, do: Repo.rollback(:token_expired)
+
+                 user = Accounts.get_user!(reset.user_id)
+
+                 with {:ok, _} <- Credentials.update_password(user.id, new_password),
+                      {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
+                      {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
+                   _ =
+                     Audit.log("auth.reset_password", %{
+                       actor_id: user.id,
+                       resource_type: "user",
+                       resource_id: user.id,
+                       ip_address: meta[:ip_address]
+                     })
+
+                   :ok
+                 else
+                   {:error, reason} -> Repo.rollback(reason)
+                 end
+             end
+           end) do
+      :ok
+    else
       {:error, :password_too_short} -> {:error, :invalid_password}
       {:error, :password_compromised} -> {:error, :invalid_password}
       other -> other

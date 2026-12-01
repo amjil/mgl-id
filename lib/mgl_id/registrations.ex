@@ -62,56 +62,76 @@ defmodule MglId.Registrations do
   end
 
   def approve(%RegistrationReview{} = review, %User{} = admin, reason \\ nil) do
-    Repo.transaction(fn ->
-      {:ok, review} =
-        review
-        |> RegistrationReview.changeset(%{
-          status: "approved",
-          reviewed_by_id: admin.id,
-          reviewed_at: DateTime.utc_now(),
-          reason: reason
-        })
-        |> Repo.update()
+    now = DateTime.utc_now()
 
+    Repo.transaction(fn ->
+      {updated, _} =
+        from(r in RegistrationReview,
+          where: r.id == ^review.id and r.status == "pending_review"
+        )
+        |> Repo.update_all(
+          set: [
+            status: "approved",
+            reviewed_by_id: admin.id,
+            reviewed_at: now,
+            reason: reason,
+            updated_at: now
+          ]
+        )
+
+      if updated != 1, do: Repo.rollback(:already_reviewed)
+
+      updated_review = Repo.get!(RegistrationReview, review.id)
       user = Accounts.get_user!(review.user_id)
       {:ok, user} = Accounts.set_review_status(user, "approved")
       {:ok, user} = Accounts.change_status(user, "active")
 
-      Audit.log("registrations.approve", %{
-        actor_id: admin.id,
-        resource_type: "user",
-        resource_id: user.id,
-        metadata: %{reason: reason}
-      })
+      _ =
+        Audit.log("registrations.approve", %{
+          actor_id: admin.id,
+          resource_type: "user",
+          resource_id: user.id,
+          metadata: %{reason: reason}
+        })
 
-      %{review: review, user: user}
+      %{review: updated_review, user: user}
     end)
   end
 
   def reject(%RegistrationReview{} = review, %User{} = admin, reason) do
-    Repo.transaction(fn ->
-      {:ok, review} =
-        review
-        |> RegistrationReview.changeset(%{
-          status: "rejected",
-          reviewed_by_id: admin.id,
-          reviewed_at: DateTime.utc_now(),
-          reason: reason
-        })
-        |> Repo.update()
+    now = DateTime.utc_now()
 
+    Repo.transaction(fn ->
+      {updated, _} =
+        from(r in RegistrationReview,
+          where: r.id == ^review.id and r.status == "pending_review"
+        )
+        |> Repo.update_all(
+          set: [
+            status: "rejected",
+            reviewed_by_id: admin.id,
+            reviewed_at: now,
+            reason: reason,
+            updated_at: now
+          ]
+        )
+
+      if updated != 1, do: Repo.rollback(:already_reviewed)
+
+      updated_review = Repo.get!(RegistrationReview, review.id)
       user = Accounts.get_user!(review.user_id)
       {:ok, user} = Accounts.set_review_status(user, "rejected")
       {:ok, user} = Accounts.change_status(user, "disabled")
 
-      Audit.log("registrations.reject", %{
-        actor_id: admin.id,
-        resource_type: "user",
-        resource_id: user.id,
-        metadata: %{reason: reason}
-      })
+      _ =
+        Audit.log("registrations.reject", %{
+          actor_id: admin.id,
+          resource_type: "user",
+          resource_id: user.id,
+          metadata: %{reason: reason}
+        })
 
-      %{review: review, user: user}
+      %{review: updated_review, user: user}
     end)
   end
 

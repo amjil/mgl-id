@@ -7,11 +7,10 @@ defmodule MglId.Application do
 
   @impl true
   def start(_type, _args) do
-    _ = MglId.Security.ensure_ets!()
-
     children = [
       MglIdWeb.Telemetry,
       MglId.Repo,
+      MglId.Security.RateLimiter,
       {Oban, Application.fetch_env!(:mgl_id, Oban)},
       {DNSCluster, query: Application.get_env(:mgl_id, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: MglId.PubSub},

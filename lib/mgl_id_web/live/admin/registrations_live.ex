@@ -21,15 +21,27 @@ defmodule MglIdWeb.Admin.RegistrationsLive do
 
   @impl true
   def handle_event("approve", %{"id" => id}, socket) do
-    review = Registrations.get_review!(id)
-    {:ok, _} = Registrations.approve(review, socket.assigns.current_user, "approved")
-    {:noreply, assign(socket, reviews: Registrations.list_pending())}
+    if can_review?(socket.assigns.current_user) do
+      review = Registrations.get_review!(id)
+      _ = Registrations.approve(review, socket.assigns.current_user, "approved")
+      {:noreply, assign(socket, reviews: Registrations.list_pending())}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("reject", %{"id" => id}, socket) do
-    review = Registrations.get_review!(id)
-    {:ok, _} = Registrations.reject(review, socket.assigns.current_user, "rejected")
-    {:noreply, assign(socket, reviews: Registrations.list_pending())}
+    if can_review?(socket.assigns.current_user) do
+      review = Registrations.get_review!(id)
+      _ = Registrations.reject(review, socket.assigns.current_user, "rejected")
+      {:noreply, assign(socket, reviews: Registrations.list_pending())}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  defp can_review?(user) do
+    Policies.allow?(user, "registrations.review") or user.is_admin
   end
 
   @impl true

@@ -17,8 +17,16 @@ defmodule MglIdWeb.Plugs.FetchCurrentUser do
         |> assign(:current_user, user)
         |> assign(:current_session, session)
         |> put_session(:session_token, token)
+        |> put_session(:live_socket_id, Sessions.live_socket_id(session))
 
       nil ->
+        conn =
+          if conn.cookies[@cookie] do
+            delete_resp_cookie(conn, @cookie)
+          else
+            conn
+          end
+
         conn
         |> assign(:current_user, nil)
         |> assign(:current_session, nil)
