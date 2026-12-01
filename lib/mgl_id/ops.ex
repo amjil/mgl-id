@@ -3,7 +3,10 @@ defmodule MglId.Ops do
   Production readiness helpers: config checks, key rotation drills, health detail.
   """
 
+  import Ecto.Query
+
   alias Boruta.Ecto.Admin
+  alias MglId.Oauth.JwksRetiredKey
   alias MglId.Repo
 
   @required_prod_env ~w(
@@ -13,6 +16,10 @@ defmodule MglId.Ops do
     CONTACT_HMAC_KEY
     PHX_HOST
     OIDC_ISSUER
+    XAMT_LINK_START_URL
+    NOMIO_LINK_START_URL
+    XAMT_REDIRECT_URIS
+    NOMIO_REDIRECT_URIS
   )
 
   @recommended_prod_env ~w(
@@ -22,6 +29,8 @@ defmodule MglId.Ops do
     SMTP_PASSWORD
     POOL_SIZE
   )
+
+  @default_jwks_overlap_seconds 3600
 
   def required_env_vars, do: @required_prod_env
   def recommended_env_vars, do: @recommended_prod_env
@@ -82,12 +91,18 @@ defmodule MglId.Ops do
     }
   end
 
-  @doc "Rotate RSA key pairs for all Boruta clients (JWKS kid rotation drill)."
-  def rotate_all_client_signing_keys! do
+  @doc """
+  Rotate RSA key pairs for all Boruta clients while keeping previous public keys
+  published in JWKS during the overlap window.
+  """
+  def rotate_all_client_signing_keys!(overlap_seconds \\ @default_jwks_overlap_seconds) do
     clients = Admin.list_clients()
+    expires_at = DateTime.add(DateTime.utc_now(), overlap_seconds, :second)
 
     results =
       Enum.map(clients, fn client ->
+        _ = archive_client_public_key(client, expires_at)
+
         case Admin.regenerate_client_key_pair(client) do
           {:ok, updated} -> {:ok, updated.id}
           {:error, reason} -> {:error, client.id, reason}
@@ -96,6 +111,47 @@ defmodule MglId.Ops do
 
     %{rotated: Enum.count(results, &match?({:ok, _}, &1)), results: results}
   end
+
+  def active_retired_jwks do
+    now = DateTime.utc_now()
+
+    Repo.all(
+      from k in JwksRetiredKey,
+        where: k.expires_at > ^now,
+        select: k.jwk
+    )
+  end
+
+  defp archive_client_public_key(%{public_key: pem, id_token_kid: kid} = client, expires_at)
+       when is_binary(pem) and is_binary(kid) and kid != "" do
+    {_kty, jwk_map} =
+      pem
+      |> JOSE.JWK.from_pem()
+      |> JOSE.JWK.to_public_map()
+
+    jwk =
+      Map.merge(jwk_map, %{
+        "kid" => kid,
+        "use" => "sig",
+        "alg" => Map.get(client, :id_token_signature_alg) || "RS256"
+      })
+
+    %JwksRetiredKey{}
+    |> JwksRetiredKey.changeset(%{
+      kid: kid,
+      client_id: client.id,
+      jwk: jwk,
+      expires_at: expires_at
+    })
+    |> Repo.insert(
+      on_conflict: {:replace, [:expires_at]},
+      conflict_target: [:kid]
+    )
+  rescue
+    _ -> :skip
+  end
+
+  defp archive_client_public_key(_, _), do: :skip
 
   def health_detail do
     db = db_ping()

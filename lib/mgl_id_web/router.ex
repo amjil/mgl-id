@@ -41,6 +41,7 @@ defmodule MglIdWeb.Router do
       live "/register", Auth.RegisterLive, :new
       live "/password/forgot", Auth.ForgotPasswordLive, :new
       live "/password/reset", Auth.ResetPasswordLive, :edit
+      live "/account/verify-email", Auth.VerifyEmailLive, :edit
     end
 
     post "/login", SessionController, :create

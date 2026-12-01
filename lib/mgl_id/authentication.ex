@@ -312,6 +312,7 @@ defmodule MglId.Authentication do
   def request_email_verification(%User{} = user, email) do
     token = Crypto.generate_token()
     now = DateTime.utc_now()
+    verify_url = build_public_url("/account/verify-email", %{token: token})
 
     {:ok, _} =
       %EmailVerificationToken{}
@@ -326,7 +327,7 @@ defmodule MglId.Authentication do
     %{
       to: email,
       subject: "Verify your email — Mgl ID",
-      text_body: "Your verification token: #{token}\nVisit /account/verify-email?token=#{token}"
+      text_body: "Verify your email address by visiting:\n#{verify_url}\n\nToken: #{token}"
     }
     |> DeliverEmail.new()
     |> Oban.insert()
@@ -335,21 +336,29 @@ defmodule MglId.Authentication do
   end
 
   def verify_email(token) when is_binary(token) do
-    hash = Crypto.hash_token(token)
+    hash = Crypto.hash_token(String.trim(token))
     now = DateTime.utc_now()
 
-    case Repo.one(
-           from t in EmailVerificationToken,
-             where: t.token_hash == ^hash,
-             where: is_nil(t.used_at),
-             where: t.expires_at > ^now
-         ) do
-      nil ->
-        {:error, :token_expired}
+    Repo.transaction(fn ->
+      case Repo.one(
+             from t in EmailVerificationToken,
+               where: t.token_hash == ^hash,
+               where: is_nil(t.used_at),
+               where: t.expires_at > ^now
+           ) do
+        nil ->
+          Repo.rollback(:token_expired)
 
-      ev ->
-        Repo.transaction(fn ->
-          # We need the email plaintext — stored encrypted on contact with matching hash
+        ev ->
+          # Atomically mark token used to avoid concurrent double verification
+          {updated, _} =
+            from(t in EmailVerificationToken,
+              where: t.id == ^ev.id and is_nil(t.used_at) and t.expires_at > ^now
+            )
+            |> Repo.update_all(set: [used_at: now])
+
+          if updated != 1, do: Repo.rollback(:token_expired)
+
           contact =
             Repo.one(
               from c in MglId.Contacts.VerifiedContact,
@@ -361,11 +370,6 @@ defmodule MglId.Authentication do
             {:ok, _} = Contacts.mark_verified(ev.user_id, email)
           end
 
-          {:ok, _} =
-            ev
-            |> EmailVerificationToken.changeset(%{used_at: now})
-            |> Repo.update()
-
           user = Accounts.get_user!(ev.user_id)
 
           if user.trust_level == "basic" do
@@ -374,14 +378,28 @@ defmodule MglId.Authentication do
             |> Repo.update!()
           end
 
+          _ =
+            Audit.log("auth.email.verify", %{
+              actor_id: user.id,
+              resource_type: "user",
+              resource_id: user.id
+            })
+
           :ok
-        end)
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
+
+  def verify_email(_), do: {:error, :token_expired}
 
   def create_password_reset(%User{} = user) do
     token = Crypto.generate_token()
     now = DateTime.utc_now()
+    reset_url = build_public_url("/password/reset", %{token: token})
 
     {:ok, _} =
       %PasswordResetToken{}
@@ -398,13 +416,18 @@ defmodule MglId.Authentication do
       %{
         to: email,
         subject: "Reset your password — Mgl ID",
-        text_body: "Reset token: #{token}\nVisit /password/reset?token=#{token}"
+        text_body: "Reset your password by visiting:\n#{reset_url}\n\nToken: #{token}"
       }
       |> DeliverEmail.new()
       |> Oban.insert()
     end
 
     {:ok, token}
+  end
+
+  defp build_public_url(path, query_params) do
+    base = String.trim_trailing(MglIdWeb.Endpoint.url(), "/")
+    "#{base}#{path}?#{URI.encode_query(query_params)}"
   end
 
   defp record_failed_login(normalized, meta, user_id \\ nil) do

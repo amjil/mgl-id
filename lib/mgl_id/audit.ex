@@ -22,16 +22,19 @@ defmodule MglId.Audit do
   end
 
   defp scrub(metadata) when is_map(metadata) do
-    metadata
-    |> Map.drop([
+    Map.drop(metadata, [
       :password,
       :password_confirmation,
       :token,
       :secret,
       :client_secret,
+      :authorization,
       "password",
+      "password_confirmation",
       "token",
-      "secret"
+      "secret",
+      "client_secret",
+      "authorization"
     ])
   end
 

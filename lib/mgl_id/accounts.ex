@@ -56,9 +56,25 @@ defmodule MglId.Accounts do
     |> Repo.update()
   end
 
-  def request_deletion(%User{} = user) do
-    change_status(user, "deletion_pending")
+  def request_deletion(%User{} = user, password) when is_binary(password) do
+    with :ok <- MglId.Security.check_rate_limit({:account_delete_user, user.id}, 5, 600_000),
+         true <- MglId.Credentials.valid_password?(user.id, password),
+         {:ok, updated} <- change_status(user, "deletion_pending") do
+      _ =
+        MglId.Audit.log("account.deletion.requested", %{
+          actor_id: updated.id,
+          resource_type: "user",
+          resource_id: updated.id
+        })
+
+      {:ok, updated}
+    else
+      false -> {:error, :invalid_credentials}
+      {:error, _} = err -> err
+    end
   end
+
+  def request_deletion(%User{}, _), do: {:error, :invalid_credentials}
 
   def touch_last_login(%User{} = user) do
     user
@@ -85,12 +101,13 @@ defmodule MglId.Accounts do
 
     query =
       if q != "" do
-        like = "%#{String.downcase(q)}%"
+        escaped = escape_like(String.downcase(q))
+        pattern = "%#{escaped}%"
 
         from u in query,
           where:
-            like(u.username_normalized, ^like) or
-              like(fragment("lower(?)", u.display_name), ^like)
+            fragment("? LIKE ? ESCAPE '\\'", u.username_normalized, ^pattern) or
+              fragment("lower(?) LIKE ? ESCAPE '\\'", u.display_name, ^pattern)
       else
         query
       end
@@ -118,10 +135,11 @@ defmodule MglId.Accounts do
   end
 
   def username_available?(normalized) when is_binary(normalized) do
+    # Do not filter by deleted_at: deleted usernames stay permanently claimed to prevent impersonation
     user_taken? =
       Repo.exists?(
         from u in User,
-          where: u.username_normalized == ^normalized and is_nil(u.deleted_at)
+          where: u.username_normalized == ^normalized
       )
 
     reserved? =
@@ -132,5 +150,12 @@ defmodule MglId.Accounts do
       )
 
     not user_taken? and not reserved?
+  end
+
+  defp escape_like(str) do
+    str
+    |> String.replace("\\", "\\\\")
+    |> String.replace("%", "\\%")
+    |> String.replace("_", "\\_")
   end
 end

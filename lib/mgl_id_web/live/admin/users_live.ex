@@ -40,6 +40,7 @@ defmodule MglIdWeb.Admin.UsersLive do
               type="search"
               name="q"
               value={@q}
+              phx-debounce="300"
               placeholder="username"
             />
           </label>

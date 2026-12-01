@@ -52,25 +52,31 @@ config :mgl_id,
 # Keep Discovery / id_token `iss` aligned with OIDC_ISSUER (Xamt validates both).
 config :boruta, Boruta.Oauth, issuer: oidc_issuer
 
-# Account link redirect targets (product apps). Override in prod.
-# Xamt receives initiations at GET /account/link?token=&provider=xamt
-# (OIDC link entry remains /settings/account/identities/mgl/connect).
-xamt_link = System.get_env("XAMT_LINK_START_URL", "http://100.64.0.8:4002/account/link")
-nomio_link = System.get_env("NOMIO_LINK_START_URL", "http://100.64.0.6:4000/account/link")
+# Account link redirect targets (product apps). Prod must set env; never fall back to LAN defaults.
+if config_env() == :prod do
+  xamt_link =
+    System.get_env("XAMT_LINK_START_URL") ||
+      raise "environment variable XAMT_LINK_START_URL is missing"
 
-config :mgl_id,
-  account_link_providers: %{
-    "xamt" => %{
-      name: "Xamt",
-      link_start_url: xamt_link,
-      oauth_client_name: "Xamt"
-    },
-    "nomio" => %{
-      name: "Nomio",
-      link_start_url: nomio_link,
-      oauth_client_name: "Nomio"
+  nomio_link =
+    System.get_env("NOMIO_LINK_START_URL") ||
+      raise "environment variable NOMIO_LINK_START_URL is missing"
+
+  config :mgl_id,
+    account_link_providers: %{
+      "xamt" => %{name: "Xamt", link_start_url: xamt_link, oauth_client_name: "Xamt"},
+      "nomio" => %{name: "Nomio", link_start_url: nomio_link, oauth_client_name: "Nomio"}
     }
-  }
+else
+  xamt_link = System.get_env("XAMT_LINK_START_URL", "http://100.64.0.8:4002/account/link")
+  nomio_link = System.get_env("NOMIO_LINK_START_URL", "http://100.64.0.6:4000/account/link")
+
+  config :mgl_id,
+    account_link_providers: %{
+      "xamt" => %{name: "Xamt", link_start_url: xamt_link, oauth_client_name: "Xamt"},
+      "nomio" => %{name: "Nomio", link_start_url: nomio_link, oauth_client_name: "Nomio"}
+    }
+end
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

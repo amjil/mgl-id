@@ -27,10 +27,22 @@ defmodule MglIdWeb.Api.V1.MeController do
     end
   end
 
-  def delete(conn, _params) do
-    case Accounts.request_deletion(conn.assigns.current_user) do
+  def delete(conn, params) do
+    case Accounts.request_deletion(conn.assigns.current_user, params["password"]) do
       {:ok, user} ->
-        json(conn, %{data: User.public_attrs(user), meta: %{}})
+        conn
+        |> MglIdWeb.UserAuth.log_out_user()
+        |> json(%{data: User.public_attrs(user), meta: %{}})
+
+      {:error, :invalid_credentials} ->
+        conn
+        |> put_status(:unauthorized)
+        |> json(%{error: Errors.to_error(:invalid_credentials)})
+
+      {:error, :rate_limited} ->
+        conn
+        |> put_status(:too_many_requests)
+        |> json(%{error: Errors.to_error(:rate_limited)})
 
       {:error, _} ->
         conn

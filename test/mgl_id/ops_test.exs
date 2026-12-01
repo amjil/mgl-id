@@ -23,7 +23,11 @@ defmodule MglId.OpsTest do
         "TOKEN_ENCRYPTION_KEY" => String.duplicate("e", 32),
         "CONTACT_HMAC_KEY" => String.duplicate("h", 32),
         "PHX_HOST" => "id.amjil.net",
-        "OIDC_ISSUER" => "https://id.amjil.net"
+        "OIDC_ISSUER" => "https://id.amjil.net",
+        "XAMT_LINK_START_URL" => "https://xamt.example/account/link",
+        "NOMIO_LINK_START_URL" => "https://nomio.example/account/link",
+        "XAMT_REDIRECT_URIS" => "https://xamt.example/auth/mgl/callback",
+        "NOMIO_REDIRECT_URIS" => "https://nomio.example/oauth/callback"
       })
 
     assert report.missing_required == []

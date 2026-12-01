@@ -43,7 +43,7 @@ defmodule MglId.Credentials do
   def valid_password?(user_id, password) when is_binary(password) do
     case get_password_credential(user_id) do
       %Credential{secret_hash: hash} -> Passwords.verify(password, hash)
-      nil -> Passwords.verify(password, Argon2.hash_pwd_salt("invalid"))
+      nil -> Argon2.no_user_verify()
     end
   end
 end

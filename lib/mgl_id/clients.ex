@@ -116,45 +116,37 @@ defmodule MglId.Clients do
   end
 
   defp product_client_defs do
-    # Must match Xamt.MglId redirect_uri / link_redirect_uri defaults:
-    # /auth/mgl/callback and /settings/account/identities/mgl/callback
+    prod? = Application.get_env(:mgl_id, :require_dedicated_crypto_keys, false)
+
     xamt_uris =
-      System.get_env(
-        "XAMT_REDIRECT_URIS",
-        Enum.join(
-          [
-            "http://100.64.0.8:4002/auth/mgl/callback",
-            "http://100.64.0.8:4002/settings/account/identities/mgl/callback",
-            "http://localhost:4002/auth/mgl/callback",
-            "http://localhost:4002/settings/account/identities/mgl/callback",
-            "http://127.0.0.1:4002/auth/mgl/callback",
-            "http://127.0.0.1:4002/settings/account/identities/mgl/callback"
-          ],
-          ","
-        )
-      )
-      |> String.split(",", trim: true)
+      parse_redirect_uris("XAMT_REDIRECT_URIS", prod?, [
+        "http://100.64.0.8:4002/auth/mgl/callback",
+        "http://100.64.0.8:4002/settings/account/identities/mgl/callback",
+        "http://localhost:4002/auth/mgl/callback",
+        "http://localhost:4002/settings/account/identities/mgl/callback",
+        "http://127.0.0.1:4002/auth/mgl/callback",
+        "http://127.0.0.1:4002/settings/account/identities/mgl/callback"
+      ])
 
-    # Must match Nomio.MglId redirect_uri / PUBLIC_BASE_URL (see nomio start-mgl.sh):
-    # http://100.64.0.6:4000/oauth/callback
     nomio_uris =
-      System.get_env(
-        "NOMIO_REDIRECT_URIS",
-        Enum.join(
-          [
-            "http://100.64.0.6:4000/oauth/callback",
-            "http://localhost:4000/oauth/callback",
-            "http://127.0.0.1:4000/oauth/callback"
-          ],
-          ","
-        )
-      )
-      |> String.split(",", trim: true)
+      parse_redirect_uris("NOMIO_REDIRECT_URIS", prod?, [
+        "http://100.64.0.6:4000/oauth/callback",
+        "http://localhost:4000/oauth/callback",
+        "http://127.0.0.1:4000/oauth/callback"
+      ])
 
-    [
-      {"Xamt", "xamt", xamt_uris},
-      {"Nomio", "nomio", nomio_uris}
-    ]
+    [{"Xamt", "xamt", xamt_uris}, {"Nomio", "nomio", nomio_uris}]
+    |> Enum.reject(fn {_name, _provider, uris} -> uris == [] end)
+  end
+
+  defp parse_redirect_uris(env_key, prod?, dev_defaults) do
+    case System.get_env(env_key) do
+      val when is_binary(val) and val != "" ->
+        val |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+
+      _ ->
+        if prod?, do: [], else: dev_defaults
+    end
   end
 
   defp maybe_set_provider_metadata!(client, provider) do

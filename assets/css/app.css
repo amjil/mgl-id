@@ -379,7 +379,8 @@ body {
   max-inline-size: calc(var(--mn-vh) - 3rem);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  overflow: hidden;
+  /* Keep overflow visible so tall/multi-field vertical-lr forms are never clipped */
+  overflow: visible;
 }
 
 /* Physical left accent bar */
@@ -390,6 +391,7 @@ body {
   top: 0;
   bottom: 0;
   width: 3px;
+  border-radius: var(--mn-radius) 0 0 var(--mn-radius);
   background: linear-gradient(
     to bottom,
     var(--mn-accent),

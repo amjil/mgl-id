@@ -31,7 +31,11 @@ config :mgl_id, Oban,
   repo: MglId.Repo,
   queues: [default: 10, mailers: 5],
   plugins: [
-    {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7}
+    {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7},
+    {Oban.Plugins.Cron,
+     crontab: [
+       {"0 3 * * *", MglId.Workers.CleanupExpired}
+     ]}
   ]
 
 # Boruta OAuth / OpenID Connect provider

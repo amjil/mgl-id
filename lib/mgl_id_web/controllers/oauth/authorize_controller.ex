@@ -35,6 +35,13 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
     state = Map.get(response, :state) || conn.query_params["state"]
 
     cond do
+      current_user && current_user.status != "active" ->
+        authorize_error(conn, %Error{
+          status: :forbidden,
+          error: :access_denied,
+          error_description: "Account is pending review and cannot authorize applications yet."
+        })
+
       is_nil(current_user) ->
         oauth_module().authorize(conn, resource_owner, __MODULE__)
 
