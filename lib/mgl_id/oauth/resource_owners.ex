@@ -17,17 +17,29 @@ defmodule MglId.Oauth.ResourceOwners do
   @impl true
   def get_by(username: username) do
     case Accounts.get_user_by_username(username) do
-      %User{} = user -> {:ok, to_resource_owner(user)}
-      nil -> {:error, "User not found."}
+      %User{} = user ->
+        if active_for_oauth?(user) do
+          {:ok, to_resource_owner(user)}
+        else
+          {:error, "User account is not active."}
+        end
+
+      nil ->
+        {:error, "User not found."}
     end
   end
 
-  def get_by(sub: sub) do
-    case Accounts.get_user(sub) do
-      %User{} = user -> {:ok, to_resource_owner(user)}
-      nil -> {:error, "User not found."}
+  def get_by(sub: sub) when is_binary(sub) do
+    with {:ok, uuid} <- Ecto.UUID.cast(sub),
+         %User{} = user <- Accounts.get_user(uuid),
+         true <- active_for_oauth?(user) do
+      {:ok, to_resource_owner(user)}
+    else
+      _ -> {:error, "User not found."}
     end
   end
+
+  def get_by(sub: _), do: {:error, "User not found."}
 
   @impl true
   def check_password(%ResourceOwner{sub: sub}, password) do
@@ -85,7 +97,11 @@ defmodule MglId.Oauth.ResourceOwners do
     %ResourceOwner{
       sub: to_string(user.id),
       username: user.username,
-      last_login_at: Map.get(user, :last_login_at) || user.updated_at
+      last_login_at: Map.get(user, :last_login_at)
     }
+  end
+
+  defp active_for_oauth?(%User{} = user) do
+    is_nil(user.deleted_at) and User.can_authenticate?(user)
   end
 end

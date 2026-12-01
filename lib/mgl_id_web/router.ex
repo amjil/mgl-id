@@ -12,10 +12,18 @@ defmodule MglIdWeb.Router do
     plug MglIdWeb.Plugs.FetchCurrentUser
   end
 
+  # Stateless / machine-to-machine / OAuth endpoints (never load browser session cookies)
+  pipeline :api_public do
+    plug :accepts, ["json"]
+    plug MglIdWeb.Plugs.SecurityHeaders
+  end
+
+  # Cookie-authenticated browser JSON API endpoints
   pipeline :api do
     plug :accepts, ["json"]
     plug :fetch_session
     plug MglIdWeb.Plugs.SecurityHeaders
+    plug MglIdWeb.Plugs.ApiCsrfProtection
     plug MglIdWeb.Plugs.FetchCurrentUser
   end
 
@@ -69,7 +77,7 @@ defmodule MglIdWeb.Router do
   end
 
   scope "/", MglIdWeb do
-    pipe_through :api
+    pipe_through :api_public
 
     get "/health", HealthController, :show
     get "/health/live", HealthController, :live
@@ -80,7 +88,7 @@ defmodule MglIdWeb.Router do
   end
 
   scope "/oauth", MglIdWeb.Oauth do
-    pipe_through :api
+    pipe_through :api_public
 
     post "/token", TokenController, :token
     post "/revoke", RevokeController, :revoke
@@ -88,14 +96,14 @@ defmodule MglIdWeb.Router do
   end
 
   scope "/oauth", MglIdWeb.Openid do
-    pipe_through :api
+    pipe_through :api_public
 
     get "/userinfo", UserinfoController, :userinfo
     post "/userinfo", UserinfoController, :userinfo
   end
 
   scope "/openid", MglIdWeb.Openid do
-    pipe_through :api
+    pipe_through :api_public
 
     get "/userinfo", UserinfoController, :userinfo
     post "/userinfo", UserinfoController, :userinfo
@@ -105,6 +113,7 @@ defmodule MglIdWeb.Router do
   scope "/api/v1", MglIdWeb.Api.V1 do
     pipe_through :api
 
+    get "/csrf-token", AuthController, :csrf_token
     post "/auth/register", AuthController, :register
     post "/auth/login", AuthController, :login
     post "/auth/forgot-password", AuthController, :forgot_password
@@ -134,7 +143,7 @@ defmodule MglIdWeb.Router do
   end
 
   scope "/api/v1", MglIdWeb.Api.V1 do
-    pipe_through :api
+    pipe_through :api_public
 
     # Product backends confirm with OAuth client credentials (not user session)
     post "/account-links/confirm", AccountLinkController, :confirm

@@ -1,5 +1,9 @@
 import Config
 
+# Allow legacy API ConnTest posts without X-CSRF-Token / JSON content-type.
+# Dedicated CSRF unit tests should re-enable this explicitly.
+config :mgl_id, api_csrf_protection: false
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

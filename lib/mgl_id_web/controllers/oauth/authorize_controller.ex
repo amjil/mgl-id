@@ -3,9 +3,11 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
 
   use MglIdWeb, :controller
 
+  alias Boruta.Oauth.AuthorizationSuccess
   alias Boruta.Oauth.AuthorizeResponse
   alias Boruta.Oauth.Error
   alias Boruta.Oauth.ResourceOwner
+  alias MglId.AuthorizedApplications
   alias MglId.Oauth.ResourceOwners
   alias MglIdWeb.UserAuth
 
@@ -17,15 +19,58 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
 
     with {:unchanged, conn} <- prompt_redirection(conn),
          {:unchanged, conn} <- max_age_redirection(conn, resource_owner),
-         {:unchanged, conn} <- login_redirection(conn),
-         {:unchanged, conn} <- consent_redirection(conn) do
-      oauth_module().authorize(conn, resource_owner, __MODULE__)
+         {:unchanged, conn} <- login_redirection(conn) do
+      # Validate client, redirect_uri, scopes, and PKCE before checking consent
+      oauth_module().preauthorize(conn, resource_owner, __MODULE__)
     end
   end
 
   @impl Boruta.Oauth.AuthorizeApplication
+  def preauthorize_success(conn, %AuthorizationSuccess{} = response) do
+    resource_owner = get_resource_owner(conn)
+    current_user = conn.assigns[:current_user]
+    client = response.client
+    scope = response.scope || ""
+    redirect_uri = Map.get(response, :redirect_uri) || conn.query_params["redirect_uri"]
+    state = Map.get(response, :state) || conn.query_params["state"]
+
+    cond do
+      is_nil(current_user) ->
+        oauth_module().authorize(conn, resource_owner, __MODULE__)
+
+      AuthorizedApplications.has_consent?(current_user.id, client.id, scope) ->
+        oauth_module().authorize(conn, resource_owner, __MODULE__)
+
+      conn.query_params["prompt"] == "none" ->
+        redirect_with_oauth_error(conn, redirect_uri, "consent_required", state)
+
+      true ->
+        pending = %{
+          "client_id" => client.id,
+          "client_name" => client.name,
+          "scope" => scope,
+          "redirect_uri" => redirect_uri,
+          "state" => state,
+          "return_to" => current_path(conn)
+        }
+
+        conn
+        |> put_session(:oauth_consent_pending, pending)
+        |> redirect(to: ~p"/oauth/consent")
+    end
+  end
+
+  @impl Boruta.Oauth.AuthorizeApplication
+  def preauthorize_error(conn, %Error{} = error) do
+    authorize_error(conn, error)
+  end
+
+  @impl Boruta.Oauth.AuthorizeApplication
   def authorize_success(conn, %AuthorizeResponse{} = response) do
-    redirect(conn, external: AuthorizeResponse.redirect_to_url(response))
+    conn
+    |> delete_session(:user_return_to)
+    |> delete_session(:oauth_consent_pending)
+    |> redirect(external: AuthorizeResponse.redirect_to_url(response))
   end
 
   @impl Boruta.Oauth.AuthorizeApplication
@@ -94,19 +139,39 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
     |> send_resp(status, body)
   end
 
-  @impl Boruta.Oauth.AuthorizeApplication
-  def preauthorize_success(_conn, _response), do: :ok
+  def redirect_with_oauth_error(conn, redirect_uri, error_code, state)
+      when is_binary(redirect_uri) do
+    uri = URI.parse(redirect_uri)
 
-  @impl Boruta.Oauth.AuthorizeApplication
-  def preauthorize_error(_conn, _response), do: :ok
+    params =
+      (uri.query || "")
+      |> URI.decode_query()
+      |> Map.put("error", error_code)
+      |> then(fn q ->
+        if is_binary(state) and state != "", do: Map.put(q, "state", state), else: q
+      end)
+
+    target = URI.to_string(%{uri | query: URI.encode_query(params)})
+    redirect(conn, external: target)
+  end
+
+  def redirect_with_oauth_error(conn, _redirect_uri, _error_code, _state) do
+    redirect(conn, to: ~p"/account")
+  end
 
   defp store_user_return_to(conn) do
-    path =
-      current_path(conn)
-      |> String.replace(~r/prompt=(login|none)/, "")
-      |> String.replace(~r/max_age=(\d+)/, "")
+    uri = URI.parse(current_path(conn))
 
-    put_session(conn, :user_return_to, path)
+    cleaned_query =
+      (uri.query || "")
+      |> URI.decode_query()
+      |> Map.drop(["prompt", "max_age"])
+      |> case do
+        empty when map_size(empty) == 0 -> nil
+        params -> URI.encode_query(params)
+      end
+
+    put_session(conn, :user_return_to, URI.to_string(%{uri | query: cleaned_query}))
   end
 
   defp prompt_redirection(%Plug.Conn{query_params: %{"prompt" => "login"}} = conn) do
@@ -126,17 +191,20 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
 
   defp login_expired?(%ResourceOwner{last_login_at: nil}, _max_age), do: true
 
-  defp login_expired?(%ResourceOwner{last_login_at: last_login_at}, max_age) do
+  defp login_expired?(%ResourceOwner{last_login_at: last_login_at}, max_age)
+       when is_binary(max_age) do
     now = DateTime.utc_now() |> DateTime.to_unix()
 
-    with "" <> max_age <- max_age,
-         {max_age, _} <- Integer.parse(max_age),
-         true <- now - DateTime.to_unix(last_login_at) >= max_age do
-      true
-    else
-      _ -> false
+    case Integer.parse(max_age) do
+      {seconds, ""} when seconds >= 0 ->
+        now - DateTime.to_unix(last_login_at) >= seconds
+
+      _ ->
+        false
     end
   end
+
+  defp login_expired?(_, _), do: false
 
   defp login_redirection(%Plug.Conn{assigns: %{current_user: %_{}}} = conn) do
     {:unchanged, conn}
@@ -147,25 +215,6 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
   end
 
   defp login_redirection(%Plug.Conn{} = conn), do: redirect_to_login(conn)
-
-  defp consent_redirection(%Plug.Conn{assigns: %{current_user: nil}} = conn),
-    do: {:unchanged, conn}
-
-  defp consent_redirection(%Plug.Conn{query_params: params} = conn) do
-    client_id = params["client_id"]
-    scope = params["scope"] || ""
-    key = consent_key(client_id, scope)
-
-    if get_session(conn, key) do
-      {:unchanged, conn}
-    else
-      conn
-      |> put_session(:oauth_consent_return_to, current_path(conn))
-      |> redirect(to: ~p"/oauth/consent?#{%{client_id: client_id, scope: scope}}")
-    end
-  end
-
-  def consent_key(client_id, scope), do: "oauth_consent:#{client_id}:#{scope}"
 
   defp get_resource_owner(conn) do
     case conn.assigns[:current_user] do
@@ -179,12 +228,16 @@ defmodule MglIdWeb.Oauth.AuthorizeController do
   end
 
   defp log_out_user(conn) do
+    # Preserve return_to across session renewal so prompt=login/max_age resumes OAuth flow
+    return_to = get_session(conn, :user_return_to)
+
     if session = conn.assigns[:current_session] do
       _ = MglId.Sessions.revoke_session(session)
     end
 
     conn
     |> UserAuth.log_out_user()
+    |> put_session(:user_return_to, return_to)
     |> redirect(to: ~p"/login")
   end
 end

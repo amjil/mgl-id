@@ -68,8 +68,11 @@ defmodule MglId.Accounts.User do
     |> validate_length(:bio, max: 2000)
   end
 
-  def status_changeset(user, status) when status in @statuses do
-    change(user, status: status)
+  def status_changeset(user, status) do
+    user
+    |> cast(%{status: status}, [:status])
+    |> validate_required([:status])
+    |> validate_inclusion(:status, @statuses)
   end
 
   def review_status_changeset(user, status) when status in @review_statuses do

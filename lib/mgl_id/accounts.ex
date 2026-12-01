@@ -34,9 +34,20 @@ defmodule MglId.Accounts do
   end
 
   def change_status(%User{} = user, status) do
-    user
-    |> User.status_changeset(status)
-    |> Repo.update()
+    Repo.transaction(fn ->
+      case user |> User.status_changeset(status) |> Repo.update() do
+        {:ok, updated} ->
+          unless User.can_authenticate?(updated) do
+            {:ok, _} = MglId.Sessions.revoke_all_user_sessions(updated.id)
+            {:ok, _} = MglId.AuthorizedApplications.revoke_all_for_user(updated.id)
+          end
+
+          updated
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
   end
 
   def set_review_status(%User{} = user, status) do

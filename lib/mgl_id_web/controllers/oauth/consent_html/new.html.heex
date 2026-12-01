@@ -2,7 +2,7 @@
   <article class="mn-doc">
     <.mn_page_head kicker="OAuth" title="ᠬᠡᠷᠡᠭᠯᠡᠭᠡ ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ">
       <p class="mn-lead mn-text">
-        <strong class="mn-sideways">{(@client && @client.name) || @client_id}</strong>
+        <strong class="mn-sideways">{@client_name}</strong>
         ᠲᠠᠨ᠎ᠤ ᠪᠦᠷᠢᠳᠬᠡᠯ ᠳᠦ ᠬᠠᠨᠳᠤᠬᠤ ᠡᠷᠬᠡ ᠭᠤᠶᠤᠵᠤ ᠪᠠᠢᠨ᠎ᠠ᠃
       </p>
     </.mn_page_head>
@@ -13,8 +13,6 @@
     </ul>
     <form action={~p"/oauth/consent"} method="post" class="mn-form">
       <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-      <input type="hidden" name="client_id" value={@client_id} />
-      <input type="hidden" name="scope" value={@scope} />
       <button type="submit" name="decision" value="allow" class="mn-text btn btn-primary">
         ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ
       </button>

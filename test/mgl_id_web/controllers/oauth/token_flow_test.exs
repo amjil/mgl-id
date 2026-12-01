@@ -1,8 +1,7 @@
 defmodule MglIdWeb.Oauth.TokenFlowTest do
   use MglIdWeb.ConnCase, async: false
 
-  alias MglId.{Clients, Fixtures}
-  alias MglIdWeb.Oauth.AuthorizeController
+  alias MglId.{AuthorizedApplications, Clients, Fixtures}
   alias MglIdWeb.UserAuth
 
   setup do
@@ -27,19 +26,19 @@ defmodule MglIdWeb.Oauth.TokenFlowTest do
   test "authorization code + PKCE token exchange", %{
     conn: conn,
     client: client,
+    user: user,
     session_token: session_token,
     verifier: verifier,
     challenge: challenge,
     redirect_uri: redirect_uri
   } do
     scope = "openid profile"
-    consent_key = AuthorizeController.consent_key(client.id, scope)
+    {:ok, _} = AuthorizedApplications.grant_consent(user.id, client.id, scope)
 
     conn =
       conn
       |> init_test_session(%{})
       |> UserAuth.log_in_user(session_token)
-      |> put_session(consent_key, true)
       |> get(~p"/oauth/authorize", %{
         "response_type" => "code",
         "client_id" => client.id,

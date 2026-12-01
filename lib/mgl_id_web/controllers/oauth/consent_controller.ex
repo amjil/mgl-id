@@ -1,50 +1,66 @@
 defmodule MglIdWeb.Oauth.ConsentController do
   use MglIdWeb, :controller
 
-  alias Boruta.Ecto.Admin
+  alias MglId.AuthorizedApplications
   alias MglIdWeb.Oauth.AuthorizeController
 
   plug MglIdWeb.Plugs.RequireAuthenticated
 
-  def new(conn, params) do
-    client_id = params["client_id"]
-    scope = params["scope"] || ""
-    client = safe_get_client(client_id)
+  def new(conn, _params) do
+    case get_session(conn, :oauth_consent_pending) do
+      %{"client_id" => client_id, "scope" => scope} = pending ->
+        render(conn, :new,
+          page_title: "ᠬᠡᠷᠡᠭᠯᠡᠭᠡ ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ",
+          client_name: pending["client_name"] || client_id,
+          scopes: String.split(scope || "", " ", trim: true)
+        )
 
-    render(conn, :new,
-      page_title: "ᠬᠡᠷᠡᠭᠯᠡᠭᠡ ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ",
-      client: client,
-      client_id: client_id,
-      scope: scope,
-      scopes: String.split(scope, " ", trim: true)
-    )
+      _ ->
+        conn
+        |> put_flash(:error, "ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠯ᠎ᠦᠨ ᠬᠦᠰᠡᠯᠲᠡ ᠬᠤᠭᠤᠴᠠᠭ᠎ᠠ ᠳᠠᠭᠤᠰᠤᠭᠰᠠᠨ ᠪᠠᠢᠨ᠎ᠠ")
+        |> redirect(to: ~p"/account")
+    end
   end
 
-  def create(conn, %{"decision" => "allow"} = params) do
-    client_id = params["client_id"]
-    scope = params["scope"] || ""
-    key = AuthorizeController.consent_key(client_id, scope)
-    return_to = get_session(conn, :oauth_consent_return_to) || ~p"/account"
+  def create(conn, %{"decision" => "allow"}) do
+    case get_session(conn, :oauth_consent_pending) do
+      %{"client_id" => client_id, "scope" => scope, "return_to" => return_to} ->
+        {:ok, _} =
+          AuthorizedApplications.grant_consent(
+            conn.assigns.current_user.id,
+            client_id,
+            scope || ""
+          )
 
-    conn
-    |> put_session(key, true)
-    |> delete_session(:oauth_consent_return_to)
-    |> redirect(to: return_to)
+        conn
+        |> delete_session(:oauth_consent_pending)
+        |> redirect(to: return_to)
+
+      _ ->
+        conn
+        |> put_flash(:error, "ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠯ᠎ᠦᠨ ᠬᠦᠰᠡᠯᠲᠡ ᠬᠤᠭᠤᠴᠠᠭ᠎ᠠ ᠳᠠᠭᠤᠰᠤᠭᠰᠠᠨ ᠪᠠᠢᠨ᠎ᠠ")
+        |> redirect(to: ~p"/account")
+    end
   end
 
   def create(conn, _params) do
-    conn
-    |> delete_session(:oauth_consent_return_to)
-    |> put_flash(:error, "ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠯ ᠲᠠᠲᠠᠭᠠᠯᠵᠠᠭᠳᠠᠪᠠ")
-    |> redirect(to: ~p"/account")
-  end
+    pending = get_session(conn, :oauth_consent_pending)
+    conn = delete_session(conn, :oauth_consent_pending)
 
-  defp safe_get_client(nil), do: nil
+    case pending do
+      %{"redirect_uri" => redirect_uri} when is_binary(redirect_uri) ->
+        AuthorizeController.redirect_with_oauth_error(
+          conn,
+          redirect_uri,
+          "access_denied",
+          pending["state"]
+        )
 
-  defp safe_get_client(id) do
-    Admin.get_client!(id)
-  rescue
-    Ecto.NoResultsError -> nil
+      _ ->
+        conn
+        |> put_flash(:error, "ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠯ ᠲᠠᠲᠠᠭᠠᠯᠵᠠᠭᠳᠠᠪᠠ")
+        |> redirect(to: ~p"/account")
+    end
   end
 end
 

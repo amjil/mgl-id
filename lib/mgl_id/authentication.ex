@@ -176,7 +176,8 @@ defmodule MglId.Authentication do
     with true <- Credentials.valid_password?(user.id, current_password),
          :ok <- Passwords.validate(new_password),
          {:ok, _} <- Credentials.update_password(user.id, new_password),
-         {:ok, _} <- Sessions.revoke_all_user_sessions(user.id) do
+         {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
+         {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
       Audit.log("auth.change_password", %{
         actor_id: user.id,
         resource_type: "user",
@@ -232,7 +233,8 @@ defmodule MglId.Authentication do
          {:ok, _} <- Credentials.update_password(user.id, new_password),
          {:ok, _} <-
            reset |> PasswordResetToken.changeset(%{used_at: now}) |> Repo.update(),
-         {:ok, _} <- Sessions.revoke_all_user_sessions(user.id) do
+         {:ok, _} <- Sessions.revoke_all_user_sessions(user.id),
+         {:ok, _} <- MglId.AuthorizedApplications.revoke_all_for_user(user.id) do
       Audit.log("auth.reset_password", %{
         actor_id: user.id,
         resource_type: "user",
