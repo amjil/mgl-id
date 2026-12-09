@@ -1,0 +1,58 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">OAuth</p>
+    <h1 class="mn-h1 mn-text">ᠬᠡᠷᠡᠭᠯᠡᠭᠡ</h1>
+  </header>
+
+  {{with index .Data "Created"}}
+  <div class="mn-callout">
+    <p class="mn-p mn-text"><span class="mn-sideways">{{index . "name"}}</span></p>
+    <p class="mn-p mn-text">id: <span class="mn-sideways">{{index . "id"}}</span></p>
+    <p class="mn-p mn-text">secret: <span class="mn-sideways">{{index . "secret"}}</span></p>
+  </div>
+  {{end}}
+
+  <form method="post" action="/admin/clients/sync" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="mn-text btn btn-ghost">ᠰᠢᠨᠡᠴᠢᠯᠡᠬᠦ</button>
+  </form>
+
+  <form method="post" action="/admin/clients" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <label class="mn-field">
+      <span class="mn-text">ᠨᠡᠷ᠎ᠡ</span>
+      <input class="mn-input mn-input-latin" name="name" value="{{index .Form "name"}}" required>
+    </label>
+    <label class="mn-field">
+      <span class="mn-text">redirect_uris</span>
+      <input class="mn-input mn-input-latin" name="redirect_uris" value="{{index .Form "redirect_uris"}}" placeholder="http://...,http://...">
+    </label>
+    <button type="submit" class="mn-text btn btn-primary">ᠡᠭᠦᠰᠬᠡᠬᠦ</button>
+  </form>
+
+  <div class="mn-columns" style="gap: 0.75rem;">
+    {{range index .Data "Clients"}}
+    <div class="mn-callout">
+      <p class="mn-p mn-text"><strong class="mn-sideways">{{.Name}}</strong></p>
+      <p class="mn-p mn-text">id: <span class="mn-sideways">{{.ID}}</span></p>
+      <form method="post" action="/admin/clients/{{.ID}}/redirects" class="mn-form">
+        <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+        <label class="mn-field">
+          <span class="mn-text">redirect_uris</span>
+          <input class="mn-input mn-input-latin" name="redirect_uris" value="{{range $i, $u := .RedirectURIs}}{{if $i}},{{end}}{{$u}}{{end}}">
+        </label>
+        <button type="submit" class="mn-text btn btn-primary">ᠬᠠᠳᠠᠭᠠᠯᠠᠬᠤ</button>
+      </form>
+      <form method="post" action="/admin/clients/{{.ID}}/rotate">
+        <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="mn-text btn">ᠰᠢᠨᠡᠴᠢᠯᠡᠬᠦ</button>
+      </form>
+    </div>
+    {{else}}
+    <p class="mn-p mn-text">ᠲᠣᠳᠤᠷᠬᠠᠢ ᠦᠭᠡᠢ</p>
+    {{end}}
+  </div>
+</article>
+{{end}}

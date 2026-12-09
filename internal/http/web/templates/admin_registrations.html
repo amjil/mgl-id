@@ -1,0 +1,42 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Admin</p>
+    <h1 class="mn-h1 mn-text">ᠬᠦᠯᠢᠶᠡᠭᠳᠡᠵᠦ ᠪᠤᠢ ᠪᠦᠷᠢᠳᠬᠡᠯ</h1>
+  </header>
+
+  {{if .Data}}
+  <div class="mn-columns" style="gap: 1.25rem;">
+    {{range .Data}}
+    <div class="mn-callout">
+      <p class="mn-p mn-text">
+        <span class="mn-sideways">{{.Username}}</span>
+        — <span class="mn-sideways">{{.Email}}</span>
+      </p>
+      {{if .DisplayName}}
+      <p class="mn-p mn-text">{{.DisplayName}}</p>
+      {{end}}
+      {{if .Signals}}
+      <p class="mn-p mn-text">signals: {{range .Signals}}{{.}} {{end}}</p>
+      {{end}}
+      <div class="mn-actions">
+        <form method="post" action="/admin/registrations/{{.ID}}/approve" class="mn-form">
+          <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="reason" value="approved">
+          <button type="submit" class="mn-text btn btn-primary">ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ</button>
+        </form>
+        <form method="post" action="/admin/registrations/{{.ID}}/reject" class="mn-form">
+          <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="reason" value="rejected">
+          <button type="submit" class="mn-text btn btn-ghost">ᠲᠠᠲᠠᠭᠠᠯᠵᠠᠬᠤ</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="mn-p mn-text">ᠰᠢᠯᠭᠠᠬᠤ ᠪᠦᠷᠢᠳᠬᠡᠯ ᠦᠭᠡᠢ᠃</p>
+  {{end}}
+</article>
+{{end}}

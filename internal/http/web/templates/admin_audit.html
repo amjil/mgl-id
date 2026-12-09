@@ -1,0 +1,28 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Admin</p>
+    <h1 class="mn-h1 mn-text">Audit</h1>
+  </header>
+
+  <div class="mn-columns" style="gap: 0.5rem;">
+    {{range .Data}}
+    <div class="mn-callout">
+      <p class="mn-p mn-text">
+        <span class="mn-sideways">{{.Action}}</span>
+        · <span class="mn-sideways">{{.CreatedAt.Format "2006-01-02 15:04"}}</span>
+      </p>
+      {{if .IP.Valid}}
+      <p class="mn-p mn-text">ip: <span class="mn-sideways">{{.IP.String}}</span></p>
+      {{end}}
+      {{if .ResourceType.Valid}}
+      <p class="mn-p mn-text">resource: <span class="mn-sideways">{{.ResourceType.String}}</span></p>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="mn-p mn-text">ᠲᠣᠳᠤᠷᠬᠠᠢ ᠦᠭᠡᠢ</p>
+    {{end}}
+  </div>
+</article>
+{{end}}

@@ -1,0 +1,44 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Admin</p>
+    <h1 class="mn-h1 mn-text">ᠬᠡᠷᠡᠭᠯᠡᠭᠴᠢ</h1>
+  </header>
+
+  <form method="get" action="/admin/users" class="mn-form">
+    <label class="mn-field">
+      <span class="mn-text">ᠬᠠᠢᠬᠤ</span>
+      <input class="mn-input mn-input-latin" type="search" name="q" value="{{index .Form "q"}}" placeholder="username">
+    </label>
+    <button type="submit" class="mn-text btn btn-primary">ᠬᠠᠢᠬᠤ</button>
+  </form>
+
+  <div class="mn-columns" style="gap: 0.75rem;">
+    {{range .Data}}
+    <div class="mn-callout">
+      <p class="mn-p mn-text">
+        <span class="mn-sideways">{{.Username}}</span>
+        — <span class="mn-sideways">{{.Status}}</span>
+        {{if .ReviewStatus}} · <span class="mn-sideways">{{.ReviewStatus}}</span>{{end}}
+        {{if .IsAdmin}} · admin{{end}}
+      </p>
+      <p class="mn-p mn-text"><span class="mn-sideways">{{.Email}}</span></p>
+      {{if eq .Status "active"}}
+      <form method="post" action="/admin/users/{{.ID}}/disable">
+        <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+        <button type="submit" class="mn-text btn btn-ghost">ᠬᠦᠴᠦᠨ ᠦᠭᠡᠢ ᠪᠣᠯᠭᠠᠬᠤ</button>
+      </form>
+      {{else if eq .Status "disabled"}}
+      <form method="post" action="/admin/users/{{.ID}}/enable">
+        <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+        <button type="submit" class="mn-text btn btn-primary">ᠨᠡᠭᠡᠭᠡᠬᠦ</button>
+      </form>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="mn-p mn-text">ᠲᠣᠳᠤᠷᠬᠠᠢ ᠦᠭᠡᠢ</p>
+    {{end}}
+  </div>
+</article>
+{{end}}

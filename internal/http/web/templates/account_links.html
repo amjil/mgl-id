@@ -1,0 +1,39 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Account</p>
+    <h1 class="mn-h1 mn-text">ᠬᠣᠯᠪᠤᠭᠰᠠᠨ ᠪᠦᠷᠢᠳᠬᠡᠯ</h1>
+    <div class="mn-page-head__lede">
+      <p class="mn-lead mn-text">ᠬᠣᠯᠪᠤᠬᠤ ᠡᠴᠡ ᠡᠮᠦᠨ᠎ᠡ ᠲᠤᠰ ᠬᠡᠷᠡᠭᠯᠡᠭᠡᠨ᠎ᠦ ᠪᠦᠷᠢᠳᠬᠡᠯ᠎ᠢ ᠪᠠᠲᠤᠯᠠᠨ᠎ᠠ᠃</p>
+    </div>
+  </header>
+
+  <div class="mn-columns" style="gap: 1.25rem;">
+    {{range .Data}}
+    <div class="mn-callout">
+      <p class="mn-p mn-sideways font-semibold">{{.Name}}</p>
+      {{if .Linked}}
+      <p class="mn-p mn-text">ᠬᠣᠯᠪᠤᠭᠳᠠᠭᠰᠠᠨ · <span class="mn-sideways">{{.Link.ExternalUserID}}</span></p>
+      <form method="post" action="/account/links/{{.Link.ID}}/unlink" class="mn-form">
+        <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+        <label class="mn-field">
+          <span class="mn-text">ᠨᠢᠭᠤᠴᠠ ᠦᠭᠡ</span>
+          <input type="password" name="password" class="mn-input mn-input-latin" required autocomplete="current-password">
+        </label>
+        <button type="submit" class="mn-text btn btn-ghost">ᠰᠠᠯᠭᠠᠬᠤ</button>
+      </form>
+      {{else}}
+      <form method="post" action="/account/links/initiate">
+        <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="provider" value="{{.ID}}">
+        <button type="submit" class="mn-text btn btn-primary">ᠬᠣᠯᠪᠤᠬᠤ</button>
+      </form>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="mn-p mn-text">ᠲᠣᠳᠤᠷᠬᠠᠢ ᠦᠭᠡᠢ</p>
+    {{end}}
+  </div>
+</article>
+{{end}}

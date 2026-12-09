@@ -1,0 +1,34 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Account</p>
+    <h1 class="mn-h1 mn-text">ᠮᠡᠳᠡᠭᠡᠯᠡᠯ</h1>
+  </header>
+
+  <p class="mn-p mn-text">
+    ᠢᠮᠡᠯ:
+    <span class="mn-sideways">{{.User.Email}}</span>
+    {{if .User.EmailVerified}}
+      · ᠪᠠᠲᠤᠯᠠᠭᠳᠠᠭᠰᠠᠨ
+    {{else}}
+      · ᠪᠠᠲᠤᠯᠠᠭᠳᠠᠭᠰᠠᠨ ᠦᠭᠡᠢ
+    {{end}}
+  </p>
+  {{if not .User.EmailVerified}}
+  <form method="post" action="/account/email/resend" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="mn-text btn btn-ghost">ᠪᠠᠲᠤᠯᠠᠮᠵᠢ ᠢᠮᠡᠯ ᠳᠠᠬᠢᠨ ᠢᠯᠡᠭᠡᠬᠦ</button>
+  </form>
+  {{end}}
+
+  <form method="post" action="/account/profile" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <label class="mn-field">
+      <span class="mn-text">ᠨᠡᠷ᠎ᠡ</span>
+      <input class="mn-input" type="text" name="display_name" value="{{.User.DisplayName}}" data-mgl-ime>
+    </label>
+    <button type="submit" class="mn-text btn btn-primary">ᠬᠠᠳᠠᠭᠠᠯᠠᠬᠤ</button>
+  </form>
+</article>
+{{end}}

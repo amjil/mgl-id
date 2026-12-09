@@ -1,0 +1,28 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Account</p>
+    <h1 class="mn-h1 mn-text">ᠪᠦᠷᠢᠳᠬᠡᠯ</h1>
+    <div class="mn-page-head__lede">
+      <p class="mn-lead mn-text">ᠲᠠᠨ᠎ᠤ ᠪᠦᠷᠢᠳᠬᠡᠯ᠎ᠦᠨ ᠲᠣᠪᠴᠢ</p>
+    </div>
+  </header>
+  <div class="mn-callout mn-callout--profile">
+    <div class="mn-kv">
+      <p class="mn-kv-row">
+        <span class="mn-kv-key mn-text">ᠬᠡᠷᠡᠭᠯᠡᠭᠴᠢ</span>
+        <span class="mn-sideways">{{.User.Username}}</span>
+      </p>
+      <p class="mn-kv-row">
+        <span class="mn-kv-key mn-text">ᠨᠡᠷ᠎ᠡ</span>
+        <span class="mn-text">{{.User.DisplayName}}</span>
+      </p>
+      <p class="mn-kv-row">
+        <span class="mn-kv-key mn-text">ᠪᠠᠢᠳᠠᠯ</span>
+        <span class="mn-sideways mn-badge{{if eq .User.Status "active"}} mn-badge--ok{{else if eq .User.Status "pending"}} mn-badge--warn{{else}} mn-badge--danger{{end}}">{{.User.Status}}</span>
+      </p>
+    </div>
+  </div>
+</article>
+{{end}}

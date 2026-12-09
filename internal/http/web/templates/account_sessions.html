@@ -1,0 +1,37 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Account</p>
+    <h1 class="mn-h1 mn-text">ᠨᠡᠪᠲᠡᠷᠡᠯᠲᠡ</h1>
+  </header>
+
+  <div class="mn-columns" style="gap: 1rem;">
+    {{range .Data}}
+    <div class="mn-callout">
+      <p class="mn-p mn-text">
+        <span class="mn-sideways">IP</span>:
+        <span class="mn-sideways">{{if .IP.Valid}}{{.IP.String}}{{else}}—{{end}}</span>
+      </p>
+      <p class="mn-p mn-text">
+        ᠲᠥᠬᠥᠭᠡᠷᠦᠮᠵᠢ:
+        <span class="mn-sideways">{{if .UserAgent.Valid}}{{.UserAgent.String}}{{else}}ᠲᠣᠳᠤᠷᠬᠠᠢ ᠦᠭᠡᠢ{{end}}</span>
+      </p>
+      <p class="mn-p mn-text">
+        <span class="mn-sideways">{{.CreatedAt.Format "2006-01-02 15:04"}}</span>
+      </p>
+      {{if eq .ID.String $.CurrentSessID}}
+      <p class="mn-p mn-text">ᠣᠳᠣ᠎ᠶᠢᠨ ᠨᠡᠪᠲᠡᠷᠡᠯᠲᠡ</p>
+      {{else}}
+      <form method="post" action="/account/sessions/{{.ID}}/revoke">
+        <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="mn-text btn">ᠬᠦᠴᠦᠨ ᠦᠭᠡᠢ ᠪᠣᠯᠭᠠᠬᠤ</button>
+      </form>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="mn-p mn-text">ᠲᠣᠳᠤᠷᠬᠠᠢ ᠦᠭᠡᠢ</p>
+    {{end}}
+  </div>
+</article>
+{{end}}

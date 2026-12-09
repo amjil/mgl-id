@@ -1,0 +1,20 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Mgl ID</p>
+    <h1 class="mn-h1 mn-text">ᠬᠣᠶᠠᠷ ᠠᠯᠬᠤᠮᠲᠤ ᠪᠠᠲᠤᠯᠠᠮᠵᠢ</h1>
+    <div class="mn-page-head__lede">
+      <p class="mn-lead mn-text">ᠪᠠᠲᠤᠯᠠᠮᠵᠢ᠎ᠶᠢᠨ ᠬᠡᠷᠡᠭᠯᠡᠭᠡ ᠡᠴᠡ ᠺᠣᠳ᠋᠎ᠢ ᠣᠷᠤᠭᠤᠯ</p>
+    </div>
+  </header>
+  <form action="/mfa" method="post" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <label class="mn-field">
+      <span class="mn-text">ᠪᠠᠲᠤᠯᠠᠮᠵᠢ᠎ᠶᠢᠨ ᠺᠣᠳ᠋</span>
+      <input class="mn-input mn-input-latin" type="text" name="code" inputmode="numeric" required autocomplete="one-time-code">
+    </label>
+    <button type="submit" class="mn-text btn btn-primary">ᠰᠢᠯᠭᠠᠬᠤ</button>
+  </form>
+</article>
+{{end}}

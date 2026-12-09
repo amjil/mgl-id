@@ -1,0 +1,28 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Account</p>
+    <h1 class="mn-h1 mn-text">ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠭᠰᠡᠨ ᠬᠡᠷᠡᠭᠯᠡᠭᠡ</h1>
+  </header>
+
+  {{if .Data}}
+  <div class="mn-columns" style="gap: 1rem;">
+    {{range .Data}}
+    <div class="mn-callout">
+      <p class="mn-p mn-sideways font-semibold">{{.ClientName}}</p>
+      <p class="mn-p mn-text">
+        ᠡᠷᠬᠡ: {{range .Scopes}}<span class="mn-sideways">{{.}}</span> {{end}}
+      </p>
+      <form method="post" action="/account/applications/{{.ClientID}}/revoke">
+        <input type="hidden" name="_csrf_token" value="{{$.CSRFToken}}">
+        <button type="submit" class="mn-text btn">ᠬᠦᠴᠦᠨ ᠦᠭᠡᠢ ᠪᠣᠯᠭᠠᠬᠤ</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="mn-p mn-text">ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠭᠰᠡᠨ ᠬᠡᠷᠡᠭᠯᠡᠭᠡ ᠦᠭᠡᠢ᠃</p>
+  {{end}}
+</article>
+{{end}}

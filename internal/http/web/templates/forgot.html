@@ -1,0 +1,24 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Mgl ID</p>
+    <h1 class="mn-h1 mn-text">ᠨᠢᠭᠤᠴᠠ ᠦᠭᠡ ᠪᠡᠨ ᠮᠠᠷᠲᠠᠪᠠ ᠤᠤ？</h1>
+  </header>
+
+  {{if not .Flash}}
+  <form action="/password/forgot" method="post" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <label class="mn-field">
+      <span class="mn-text">ᠬᠡᠷᠡᠭᠯᠡᠭᠴᠢ᠎ᠶᠢᠨ ᠨᠡᠷ᠎ᠡ</span>
+      <input class="mn-input mn-input-latin" type="text" name="username" value="{{index .Form "username"}}" required>
+    </label>
+    <button type="submit" class="mn-text btn btn-primary">ᠢᠯᠡᠭᠡᠬᠦ</button>
+  </form>
+  {{end}}
+
+  <p class="mn-p mn-text">
+    <a href="/login">ᠨᠡᠪᠲᠡᠷᠡᠬᠦ ᠨᠢᠭᠤᠷ᠎ᠲᠤ ᠪᠤᠴᠠᠬᠤ</a>
+  </p>
+</article>
+{{end}}

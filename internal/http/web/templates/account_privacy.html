@@ -1,0 +1,37 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Account</p>
+    <h1 class="mn-h1 mn-text">ᠨᠢᠭᠤᠴᠠᠯᠠᠯ</h1>
+    <div class="mn-page-head__lede">
+      <p class="mn-lead mn-text">
+        {{if index .Data "Pending"}}
+          ᠪᠦᠷᠢᠳᠬᠡᠯ ᠤᠰᠠᠳᠬᠠᠬᠤ ᠬᠦᠰᠡᠯᠲᠡ ᠬᠦᠯᠢᠶᠡᠨ ᠠᠪᠤᠭᠳᠠᠪᠠ᠃ ᠴᠢᠳᠠᠯᠭᠠᠨ ᠤᠶᠢᠯᠠᠨ ᠳ᠋ᠤ ᠪᠣᠯᠢᠤᠯᠵᠤ ᠪᠣᠯᠤᠨ᠎ᠠ᠃
+        {{else}}
+          ᠪᠦᠷᠢᠳᠬᠡᠯ ᠤᠰᠠᠳᠬᠠᠬᠤ ᠬᠦᠰᠡᠯᠲᠡ ᠢᠯᠡᠭᠡᠬᠦ᠃ ᠢᠩᠭᠢᠭᠰᠡᠨ᠎ᠢᠶᠡᠷ ᠪᠦᠷᠢᠳᠬᠡᠯ ᠰᠢᠭᠤᠳ ᠤᠰᠠᠳᠬᠠᠭᠳᠠᠬᠤ ᠦᠭᠡᠢ ᠬᠠᠷᠢᠨ ᠤᠷᠢᠳᠴᠢᠯᠠᠨ ᠬᠢᠨᠠᠨ ᠰᠢᠯᠭᠠᠬᠤ ᠦᠢᠯᠡ ᠶᠠᠪᠤᠴᠠ ᠡᠬᠢᠯᠡᠬᠦ ᠪᠣᠯᠤᠨ᠎ᠠ᠃
+        {{end}}
+      </p>
+    </div>
+  </header>
+
+  {{if index .Data "Pending"}}
+  <p class="mn-p mn-text">
+    ᠤᠰᠠᠳᠬᠠᠬᠤ ᠡᠳᠦᠷ: <span class="mn-sideways">{{index .Data "PurgeAt"}}</span>
+  </p>
+  <form method="post" action="/account/privacy/cancel" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="mn-text btn btn-primary">ᠪᠣᠯᠢᠤᠯᠬᠤ</button>
+  </form>
+  {{else}}
+  <form method="post" action="/account/privacy/delete" class="mn-form" onsubmit="return confirm('ᠪᠦᠷᠢᠳᠬᠡᠯ ᠤᠰᠠᠳᠬᠠᠬᠤ ᠬᠦᠰᠡᠯᠲᠡ ᠢᠯᠡᠭᠡᠬᠦ ᠦᠦ？');">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <label class="mn-field">
+      <span class="mn-text">ᠣᠳᠣ᠎ᠶᠢᠨ ᠨᠢᠭᠤᠴᠠ ᠦᠭᠡ</span>
+      <input class="mn-input mn-input-latin" type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="mn-text btn btn-ghost">ᠪᠦᠷᠢᠳᠬᠡᠯ ᠤᠰᠠᠳᠬᠠᠬᠤ</button>
+  </form>
+  {{end}}
+</article>
+{{end}}

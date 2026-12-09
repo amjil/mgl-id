@@ -1,0 +1,29 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Mgl ID</p>
+    <h1 class="mn-h1 mn-text">ᠢᠮᠡᠯ ᠪᠠᠲᠤᠯᠠᠭᠠᠵᠢᠭᠤᠯᠬᠤ</h1>
+  </header>
+
+  {{if eq (index .Data "Status") "verified"}}
+  <p class="mn-p mn-text">
+    ᠢᠮᠡᠯ ᠬᠠᠶᠢᠭ ᠠᠮᠵᠢᠯᠲᠠᠲᠠᠢ ᠪᠠᠲᠤᠯᠠᠭᠠᠵᠢᠪᠠ᠃
+    <a href="/account">ᠮᠢᠨᠤ ᠪᠦᠷᠢᠳᠬᠡᠯ</a>
+  </p>
+  {{else}}
+  <form method="post" action="/account/verify-email" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    {{if index .Form "token"}}
+      <input type="hidden" name="token" value="{{index .Form "token"}}">
+    {{else}}
+      <label class="mn-field">
+        <span class="mn-text">ᠪᠠᠲᠤᠯᠠᠮᠵᠢ᠎ᠶᠢᠨ ᠺᠣᠳ᠋</span>
+        <input class="mn-input mn-input-latin" type="text" name="token" required autocomplete="one-time-code">
+      </label>
+    {{end}}
+    <button type="submit" class="mn-text btn btn-primary">ᠪᠠᠲᠤᠯᠠᠬᠤ</button>
+  </form>
+  {{end}}
+</article>
+{{end}}

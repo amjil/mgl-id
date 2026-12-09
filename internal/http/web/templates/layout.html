@@ -1,0 +1,73 @@
+{{define "layout"}}
+<!DOCTYPE html>
+<html lang="mn-Mong" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <title>{{.Title}} · Mgl ID</title>
+  <link rel="preload" href="/fonts/OyunQaganTig.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/vendor/mgl-common-ui/mgl-common-ui.css">
+  <link rel="stylesheet" href="/static/vendor/mgl-web-ime/mgl-web-ime.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <div class="mn-shell{{if not (or .AdminShell .Active)}} mn-shell--standalone{{end}}">
+    <aside class="mn-rail">
+      <a class="mn-brand" href="/" title="Mgl ID">
+        <span class="mn-brand-seal" aria-hidden="true">ᠮ</span>
+        <span class="mn-brand-name">Mgl ID</span>
+        {{if .AdminShell}}<span class="mn-brand-sub">ᠤᠳᠤᠷᠢᠳᠤᠯᠭ᠎ᠠ</span>{{end}}
+      </a>
+      {{if or .AdminShell .Active}}
+      <nav class="mn-rail-nav">
+        {{if .AdminShell}}
+          <a class="mn-rail-link mn-text{{if eq .Active "admin-home"}} font-bold{{end}}" href="/admin">ᠬᠢᠨᠠᠯᠲᠠ</a>
+          {{if or .User.IsAdmin (.User.Allow "users.read") (.User.Allow "users.manage")}}
+          <a class="mn-rail-link mn-text{{if eq .Active "admin-users"}} font-bold{{end}}" href="/admin/users">ᠬᠡᠷᠡᠭᠯᠡᠭᠴᠢ</a>
+          {{end}}
+          {{if or .User.IsAdmin (.User.Allow "registrations.review")}}
+          <a class="mn-rail-link mn-text{{if eq .Active "admin-registrations"}} font-bold{{end}}" href="/admin/registrations">ᠰᠢᠯᠭᠠᠯᠲᠠ</a>
+          {{end}}
+          {{if or .User.IsAdmin (.User.Allow "applications.read") (.User.Allow "applications.manage")}}
+          <a class="mn-rail-link mn-text{{if eq .Active "admin-clients"}} font-bold{{end}}" href="/admin/clients">ᠬᠡᠷᠡᠭᠯᠡᠭᠡ</a>
+          {{end}}
+          {{if or .User.IsAdmin (.User.Allow "security.audit")}}
+          <a class="mn-rail-link mn-text{{if eq .Active "admin-audit"}} font-bold{{end}}" href="/admin/audit">Audit</a>
+          {{end}}
+          <a class="mn-rail-link mn-text" href="/account">ᠪᠦᠷᠢᠳᠬᠡᠯ</a>
+        {{else}}
+          <a class="mn-rail-link mn-text{{if eq .Active "home"}} font-bold{{end}}" href="/account">ᠨᠢᠭᠤᠷ ᠬᠠᠭᠤᠳᠠᠰᠤ</a>
+          <a class="mn-rail-link mn-text{{if eq .Active "profile"}} font-bold{{end}}" href="/account/profile">ᠮᠡᠳᠡᠭᠡᠯᠡᠯ</a>
+          <a class="mn-rail-link mn-text{{if eq .Active "security"}} font-bold{{end}}" href="/account/security">ᠠᠶᠤᠯ ᠦᠭᠡᠢ ᠪᠠᠢᠳᠠᠯ</a>
+          <a class="mn-rail-link mn-text{{if eq .Active "sessions"}} font-bold{{end}}" href="/account/sessions">ᠨᠡᠪᠲᠡᠷᠡᠯᠲᠡ</a>
+          <a class="mn-rail-link mn-text{{if eq .Active "applications"}} font-bold{{end}}" href="/account/applications">ᠬᠡᠷᠡᠭᠯᠡᠭᠡ</a>
+          <a class="mn-rail-link mn-text{{if eq .Active "links"}} font-bold{{end}}" href="/account/links">ᠬᠣᠯᠪᠤᠭ᠎ᠠ</a>
+          <a class="mn-rail-link mn-text{{if eq .Active "privacy"}} font-bold{{end}}" href="/account/privacy">ᠨᠢᠭᠤᠴᠠᠯᠠᠯ</a>
+          {{if .User.HasAdminAccess}}
+          <a class="mn-rail-link mn-text" href="/admin">ᠤᠳᠤᠷᠢᠳᠤᠯᠭ᠎ᠠ</a>
+          {{end}}
+          <form action="/logout" method="post" class="mn-rail-logout">
+            <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+            <button type="submit" class="mn-rail-link mn-text">ᠭᠠᠷᠬᠤ</button>
+          </form>
+        {{end}}
+      </nav>
+      {{end}}
+    </aside>
+    <main class="mn-surface" data-mn-drag id="mn-surface">
+      <div class="mn-surface-inner mn-columns">
+        {{if .Flash}}
+        <div class="mn-flash mn-flash--info mn-text" role="status">{{.Flash}}</div>
+        {{end}}
+        {{if .Error}}
+        <div class="mn-flash mn-flash--error mn-text" role="alert">{{.Error}}</div>
+        {{end}}
+        {{template "content" .}}
+      </div>
+    </main>
+  </div>
+</body>
+</html>
+{{end}}

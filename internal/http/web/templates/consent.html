@@ -1,0 +1,33 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">OAuth</p>
+    <h1 class="mn-h1 mn-text">ᠬᠡᠷᠡᠭᠯᠡᠭᠡ ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ</h1>
+    <div class="mn-page-head__lede">
+      <p class="mn-lead mn-text">
+        <strong class="mn-sideways">{{index .Data "ClientName"}}</strong>
+        ᠲᠠᠨ᠎ᠤ ᠪᠦᠷᠢᠳᠬᠡᠯ ᠳᠦ ᠬᠠᠨᠳᠤᠬᠤ ᠡᠷᠬᠡ ᠭᠤᠶᠤᠵᠤ ᠪᠠᠢᠨ᠎ᠠ᠃
+      </p>
+    </div>
+  </header>
+
+  <ul class="mn-ul mn-text">
+    {{range index .Data "Scopes"}}
+      <li class="mn-sideways">{{.}}</li>
+    {{end}}
+  </ul>
+
+  <form action="/oauth/authorize" method="post" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    {{$q := index .Data "Query"}}
+    {{range $k, $vals := $q}}
+      {{range $vals}}
+        <input type="hidden" name="{{$k}}" value="{{.}}">
+      {{end}}
+    {{end}}
+    <button type="submit" name="decision" value="allow" class="mn-text btn btn-primary">ᠵᠥᠪᠰᠢᠶᠡᠷᠡᠬᠦ</button>
+    <button type="submit" name="decision" value="deny" class="mn-text btn btn-ghost">ᠲᠠᠲᠠᠭᠠᠯᠵᠠᠬᠤ</button>
+  </form>
+</article>
+{{end}}

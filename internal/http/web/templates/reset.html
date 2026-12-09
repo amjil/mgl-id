@@ -1,0 +1,19 @@
+{{define "content"}}
+<article class="mn-doc">
+  <header class="mn-page-head">
+    <span class="mn-ornament" aria-hidden="true"></span>
+    <p class="mn-kicker">Mgl ID</p>
+    <h1 class="mn-h1 mn-text">ᠨᠢᠭᠤᠴᠠ ᠦᠭᠡ ᠰᠢᠨᠡᠴᠢᠯᠡᠬᠦ</h1>
+  </header>
+
+  <form action="/password/reset" method="post" class="mn-form">
+    <input type="hidden" name="_csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="token" value="{{index .Form "token"}}">
+    <label class="mn-field">
+      <span class="mn-text">ᠰᠢᠨ᠎ᠡ ᠨᠢᠭᠤᠴᠠ ᠦᠭᠡ</span>
+      <input class="mn-input mn-input-latin" type="password" name="password" required minlength="12" autocomplete="new-password">
+    </label>
+    <button type="submit" class="mn-text btn btn-primary">ᠬᠠᠳᠠᠭᠠᠯᠠᠬᠤ</button>
+  </form>
+</article>
+{{end}}
